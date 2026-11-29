@@ -3,6 +3,9 @@
 One entry per builder version. The version is in package.json and printed at the foot of the page.
 scripts/nexus-builder-file.py turns the newest entry into the Nexus misc file's description.
 
+## 0.5.1
+- An icon built in Firefox keeps its transparency. It showed in game as a solid box.
+
 ## 0.5.0
 - A WAV that won't play in game is named on its track as it is added or opened, and can be converted to
   16-bit PCM from the page, one at a time or all together. Build .zip waits until each is converted or

@@ -2,40 +2,38 @@ import { downloadZip, predictLength } from 'client-zip'
 import type { Track } from './store'
 import { buildIconArchive } from './iconArchive'
 import { ICON_IMAGE_RECOMMENDED } from './manifest'
+import { resizeRgba } from './resize'
 
 /**
- * An image's straight RGBA pixels, top row first, at the size given. WebGL with premultiplication off
- * reads the decoded values exactly; a 2D canvas stores premultiplied 8-bit colour and loses precision
- * wherever alpha is low, so it is the fallback only.
+ * An image's straight RGBA pixels, top row first, at the size given. The image is read at its own size
+ * and scaled here, never by the browser: Firefox's createImageBitmap resize turns every transparent
+ * pixel opaque white. WebGL with premultiplication off reads the decoded values exactly; a 2D canvas
+ * stores premultiplied 8-bit colour and loses precision wherever alpha is low, so it is the fallback.
  */
 async function imagePixels(url: string, width: number, height: number): Promise<{ rgba: Uint8Array | Uint8ClampedArray; width: number; height: number }> {
-  const source = await decodeAt(url, width, height)
-  const exact = webglPixels(source, width, height)
-  if (exact) return { rgba: exact, width, height }
+  const source = await decode(url)
+  // An SVG with no intrinsic size reports 0 and is drawn straight at the size wanted.
+  const ownWidth = (source instanceof HTMLImageElement ? source.naturalWidth : source.width) || width
+  const ownHeight = (source instanceof HTMLImageElement ? source.naturalHeight : source.height) || height
+  const rgba = webglPixels(source, ownWidth, ownHeight) ?? canvasPixels(source, ownWidth, ownHeight)
+  return { rgba: resizeRgba(rgba, ownWidth, ownHeight, width, height), width, height }
+}
+
+function canvasPixels(source: ImageBitmap | HTMLImageElement, width: number, height: number): Uint8ClampedArray {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) throw new Error('No 2D canvas')
   ctx.drawImage(source, 0, 0, width, height)
-  return { rgba: ctx.getImageData(0, 0, width, height).data, width, height }
+  return ctx.getImageData(0, 0, width, height).data
 }
 
-/**
- * The image at the size given. createImageBitmap resizes without going through premultiplied colour;
- * an image it refuses, such as an SVG in some browsers, is decoded at its own size and scaled by
- * whichever reader follows.
- */
-async function decodeAt(url: string, width: number, height: number): Promise<ImageBitmap | HTMLImageElement> {
+/** The image at its own size, unpremultiplied. An image createImageBitmap refuses, such as an SVG in some browsers, is decoded as an element. */
+async function decode(url: string): Promise<ImageBitmap | HTMLImageElement> {
   try {
     const blob = await (await fetch(url)).blob()
-    return await createImageBitmap(blob, {
-      premultiplyAlpha: 'none',
-      colorSpaceConversion: 'none',
-      resizeWidth: width,
-      resizeHeight: height,
-      resizeQuality: 'high',
-    })
+    return await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
   } catch {
     const img = new Image()
     img.src = url
