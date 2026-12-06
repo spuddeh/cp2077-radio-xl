@@ -8,7 +8,7 @@
 //              THE SWITCH IS A SHARD SWAP: the panel going out slides to one side and fades, the one
 //              coming in slides in from the other, in the direction of the step. The game's own
 //              contents stay alive while hidden, so the station list is as it was on the way back.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -129,6 +129,7 @@ public func RadioXLSwitcherSetup() -> Void {
   if this.m_radioXLTabsBuilt || !IsDefined(this.m_radioXLEq) || !IsDefined(this.m_radioXLLibrary) { return; }
   this.m_radioXLTabsBuilt = true;
   this.m_radioXLTab = 0;
+  RadioXLPopupKeys.Opened(this);
   let host = this.GetRootCompoundWidget().GetWidget(n"containerRoot") as inkCompoundWidget;
   if !IsDefined(host) { return; }
   let tabs = this.SpawnFromExternal(host, r"radioxl\\gui\\tabs.inkwidget", n"tabs") as inkCompoundWidget;
@@ -137,6 +138,11 @@ public func RadioXLSwitcherSetup() -> Void {
     tabs.SetAnchorPoint(0.5, 1.0);
     tabs.SetTranslation(new Vector2(0.0, -130.0));
     this.m_radioXLTabRoot = tabs;
+    // It comes in with the popup's title bar: hidden on the first frame, then a fade over 0.2 s.
+    tabs.SetOpacity(0.0);
+    let open = new inkAnimDef();
+    RadioXLEqAnim.Fade(open, 0.0, 1.0, 0.05, 0.2);
+    tabs.PlayAnimation(open);
     let keys: array<String> = ["RadioXL.tabRadio", "RadioXL.libTitle", "RadioXL.eqTitle"];
     let i: Int32 = 0;
     while i < 3 {
@@ -155,6 +161,19 @@ public func RadioXLSwitcherSetup() -> Void {
     }
   }
   this.RadioXLDrawTabs();
+  RadioXLPopupKeys.ShowKeys(this.GetRootWidget(), this.GetPlayerControlledObject().PlayerLastUsedPad());
+}
+
+// The tab header leaves with the popup's title bar: down 100 while it fades out, on the same timings. The
+// popup's fadeOut does not reach it, since it is not part of the popup's own widget tree.
+@addMethod(VehicleRadioPopupGameController)
+public func RadioXLTabsClose() -> Void {
+  let tabs = this.m_radioXLTabRoot;
+  if !IsDefined(tabs) { return; }
+  let def = new inkAnimDef();
+  RadioXLEqAnim.Slide(def, -130.0, -30.0, 0.096, 0.231, inkanimInterpolationType.Quadratic, inkanimInterpolationMode.EasyIn);
+  RadioXLEqAnim.Fade(def, 1.0, 0.0, 0.1, 0.25);
+  tabs.PlayAnimation(def);
 }
 
 @addMethod(VehicleRadioPopupGameController)
@@ -215,9 +234,13 @@ public func RadioXLTabClicked(tab: Int32) -> Void {
 // LB / RB: the next or previous panel, round in a ring.
 @addMethod(VehicleRadioPopupGameController)
 private func RadioXLRing(action: ListenerAction) -> Bool {
-  let name: CName = ListenerAction.GetName(action);
+  return this.RadioXLRingNamed(ListenerAction.GetName(action), ListenerAction.GetType(action));
+}
+
+@addMethod(VehicleRadioPopupGameController)
+private func RadioXLRingNamed(name: CName, type: gameinputActionType) -> Bool {
   if !Equals(name, n"prior_menu") && !Equals(name, n"next_menu") { return false; }
-  if !Equals(ListenerAction.GetType(action), gameinputActionType.BUTTON_PRESSED) { return true; }
+  if !Equals(type, gameinputActionType.BUTTON_PRESSED) { return true; }
   let step: Int32 = Equals(name, n"next_menu") ? 1 : -1;
   this.RadioXLShowTab((this.m_radioXLTab + step + 3) % 3, step);
   return true;

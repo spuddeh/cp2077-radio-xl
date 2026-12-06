@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Builds each declared station out of the engine's own radio systems.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: RED4ext by WopsS. AudioXL by DigitalVixen.
 // ======================================================================================
 
@@ -228,6 +228,9 @@ public class RadioXLService extends ScriptableService {
       .AddTarget(ResourceTarget.Path(r"base\\sound\\event\\eventsmetadata.json"));
     cb.RegisterCallback(n"Resource/Load", this, n"OnOnScreens")
       .AddTarget(ResourceTarget.Path(r"base\\localization\\en-us\\onscreens\\onscreens.json"));
+
+    // The same registration through AudioXL, for a load that finished before this listener existed.
+    RadioXLAudio.RegisterStationPatcher();
 
     // There is no DelaySystem before a session exists, so the retry cannot run on a timer alone.
     // A session becoming ready is both a retry opportunity and the point a timer starts working.
@@ -474,6 +477,14 @@ public class RadioXLService extends ScriptableService {
 
   private cb func OnCookedMetadata(event: ref<ResourceEvent>) {
     this.Register(event.GetResource() as audioCookedMetadataResource);
+  }
+
+  // From AudioXL's patcher (Audio.reds). Acts only when it comes before this service's own listener: when
+  // that listener missed the load, or when AudioXL's callback for the same load simply ran first.
+  public func RegisterFrom(cooked: ref<audioCookedMetadataResource>) -> Void {
+    if this.m_cookedDone { return; }
+    RadioXLLog("stations: registered through AudioXL's patcher, which saw the metadata load first");
+    this.Register(cooked);
   }
 
   // **Membership and the station entry are written while this resource LOADS, and never later.** The

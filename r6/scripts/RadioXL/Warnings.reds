@@ -1,22 +1,22 @@
 // ======================================================================================
 // Mod Name: RadioXL
 // Author: Spuddeh
-// Description: A red warning in game when a stream station cannot play, naming what AudioXL.ini
-//              needs. Shown once per station per game launch.
-// File Version: 0.11.0
+// Description: A red warning in game when a stream station cannot play because of how AudioXL.ini is
+//              set up, naming what it needs. Shown once per station per game launch, never for a
+//              hidden station, and only while the "Warn about stream setup problems" switch is on.
+// File Version: 1.0.0
 // ======================================================================================
 //
 // A stream needs the player to allow it in AudioXL.ini, and a station that is not allowed is
-// silent with nothing on screen to say why. Three causes, told apart without asking AudioXL:
+// silent with nothing on screen to say why. Two causes are warned about:
 //
 //   http is off        RadioXL checks it before registering the stream
 //   the host is not    AudioXL refuses the registration at once; the host is the URL's own
 //   allowed
-//   no connection      the row never appears: a redirect to a host that is not allowed, or a
-//                      station that did not answer. AudioXL's log names a refused host
 //
-// The last is known only once AudioXL has given up on the stream, so the check repeats until every
-// stream station has an answer.
+// A stream that never connects is not warned about: AudioXL does not say why, and a station that is
+// down looks the same as a redirect to a host that is not allowed. AudioXL's log names a refused host.
+// The check repeats while a stream is still connecting, so a refusal found late is still shown.
 
 module RadioXL
 
@@ -48,6 +48,8 @@ public class RadioXLWarnings extends ScriptableService {
 
   // The HUD is up and can show an alert. Called on every load; the stations warned about stay warned.
   public func OnHudReady() -> Void {
+    let cfg = RadioXLConfig.Get();
+    if IsDefined(cfg) && !cfg.streamWarnings { return; }
     this.m_checks = 0;
     if !this.m_armed {
       this.m_armed = true;
@@ -71,7 +73,7 @@ public class RadioXLWarnings extends ScriptableService {
     let waiting: Bool = false;
     let stations: array<CName> = RadioXLAPI.Stations();
     for station in stations {
-      if RadioXLAPI.IsStreamStation(station) && !ArrayContains(this.m_warned, station) {
+      if RadioXLAPI.IsStreamStation(station) && !RadioXLHidden.IsHiddenName(station) && !ArrayContains(this.m_warned, station) {
         let text: String = this.Warning(station);
         if StrLen(text) > 0 {
           ArrayPush(this.m_warned, station);
@@ -104,7 +106,8 @@ public class RadioXLWarnings extends ScriptableService {
       let text: String = StrReplace(RadioXLText("RadioXL.warnStreamHost"), "{station}", name);
       return StrReplace(text, "{host}", RadioXLWarnings.Host(RadioXL_StationTrackFile(slot, 0)));
     }
-    return StrReplace(RadioXLText("RadioXL.warnStreamFailed"), "{station}", name);
+    // A stream that did not connect may be down, which no setting can fix, so it is not warned about.
+    return "";
   }
 
   private final static func Slot(station: CName) -> Int32 {

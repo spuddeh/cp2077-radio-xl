@@ -9,7 +9,7 @@ import { BuildFailure, BuildProgress, LevelQuestion, ToastView, type BuildPhase,
 import { About } from './components/About'
 import { OpenStation } from './components/OpenStation'
 import { ImportOffers } from './components/ImportOffers'
-import { importRadioExt } from './importRadioExt'
+import { importRadioExt, radioExtStations } from './importRadioExt'
 import { BuildError, buildZip, checkReadable, iconArchiveFile, iconTextureSize, modFolder, pickSaveTarget, zipName } from './build'
 import { archiveHasPath, iconFromArchive } from './readArchive'
 import { stationLogo, VANILLA_STATIONS } from './vanilla'
@@ -410,6 +410,7 @@ export function App() {
                 hasWork={hasWork}
                 onOpened={(name) => notify('Station converted', name)}
                 importer={importRadioExt}
+                choices={radioExtStations}
                 prompt="Convert a RadioExt station: drop its download or folder here, or choose a"
                 busyLabel="Reading the RadioExt station..."
               />

@@ -17,7 +17,7 @@
 //              player who wants the two radios on different keys. Every key can carry a modifier,
 //              so one key can serve two actions: F3 alone for the next song and Shift+F3 for the
 //              next station.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: DigitalVixen (RCF)
 // ======================================================================================
 
@@ -32,12 +32,25 @@ public enum RadioXLAction {
   ShowPopup = 4,
   NeverAgain = 5,
   MyStation = 6,
+  // The station selection UI's own keys. Unbound, the game's key for the same thing works; bound,
+  // this key works as well, while the popup is open.
+  UiPreviousTab = 7,
+  UiNextTab = 8,
+  UiPreviousColumn = 9,
+  UiNextColumn = 10,
+  UiPlay = 11,
+  UiMode = 12,
+  UiAdd = 13,
+  UiRename = 14,
+  UiDelete = 15,
+  UiBack = 16,
 }
 
 // Which set a key belongs to. Main serves both radios; Radioport is the optional second set.
 public enum RadioXLBindSet {
   Main = 0,
   Radioport = 1,
+  Popup = 2,
 }
 
 // What a song is set to. The number is the dropdown's option index and is written into the
@@ -85,6 +98,10 @@ public class RadioXLControls extends ScriptableService {
   // because a position moves the moment a station mod is added or removed.
   private let m_skipped: array<CName>;
 
+  // Stations that never play, by event name: off the station list, stepped over by every next and
+  // previous, never a random pick, never on a traffic list.
+  private let m_hidden: array<CName>;
+
   private let m_binds: array<ref<RadioXLBind>>;
 
   public final static func Get() -> ref<RadioXLControls> {
@@ -98,20 +115,30 @@ public class RadioXLControls extends ScriptableService {
   // unbound, so the mod takes no key the player may already be using.
   private func EnsureBinds() -> Void {
     if ArraySize(this.m_binds) > 0 { return; }
-    this.AddBind("nextKey", RadioXLBindSet.Main, RadioXLAction.NextSong, EInputKey.IK_F3);
-    this.AddBind("previousKey", RadioXLBindSet.Main, RadioXLAction.PreviousSong, EInputKey.IK_F2);
-    this.AddBind("nextStationKey", RadioXLBindSet.Main, RadioXLAction.NextStation, EInputKey.IK_None);
-    this.AddBind("previousStationKey", RadioXLBindSet.Main, RadioXLAction.PreviousStation, EInputKey.IK_None);
-    this.AddBind("showPopupKey", RadioXLBindSet.Main, RadioXLAction.ShowPopup, EInputKey.IK_None);
-    this.AddBind("neverKey", RadioXLBindSet.Main, RadioXLAction.NeverAgain, EInputKey.IK_None);
-    this.AddBind("myStationKey", RadioXLBindSet.Main, RadioXLAction.MyStation, EInputKey.IK_None);
-    this.AddBind("pocketNextKey", RadioXLBindSet.Radioport, RadioXLAction.NextSong, EInputKey.IK_F3);
-    this.AddBind("pocketPreviousKey", RadioXLBindSet.Radioport, RadioXLAction.PreviousSong, EInputKey.IK_F2);
-    this.AddBind("pocketNextStationKey", RadioXLBindSet.Radioport, RadioXLAction.NextStation, EInputKey.IK_None);
-    this.AddBind("pocketPreviousStationKey", RadioXLBindSet.Radioport, RadioXLAction.PreviousStation, EInputKey.IK_None);
-    this.AddBind("pocketShowPopupKey", RadioXLBindSet.Radioport, RadioXLAction.ShowPopup, EInputKey.IK_None);
-    this.AddBind("pocketNeverKey", RadioXLBindSet.Radioport, RadioXLAction.NeverAgain, EInputKey.IK_None);
-    this.AddBind("pocketMyStationKey", RadioXLBindSet.Radioport, RadioXLAction.MyStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_nextKey", RadioXLBindSet.Main, RadioXLAction.NextSong, EInputKey.IK_F3);
+    this.AddBind("RadioXL_previousKey", RadioXLBindSet.Main, RadioXLAction.PreviousSong, EInputKey.IK_F2);
+    this.AddBind("RadioXL_nextStationKey", RadioXLBindSet.Main, RadioXLAction.NextStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_previousStationKey", RadioXLBindSet.Main, RadioXLAction.PreviousStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_showPopupKey", RadioXLBindSet.Main, RadioXLAction.ShowPopup, EInputKey.IK_None);
+    this.AddBind("RadioXL_neverKey", RadioXLBindSet.Main, RadioXLAction.NeverAgain, EInputKey.IK_None);
+    this.AddBind("RadioXL_myStationKey", RadioXLBindSet.Main, RadioXLAction.MyStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_pocketNextKey", RadioXLBindSet.Radioport, RadioXLAction.NextSong, EInputKey.IK_F3);
+    this.AddBind("RadioXL_pocketPreviousKey", RadioXLBindSet.Radioport, RadioXLAction.PreviousSong, EInputKey.IK_F2);
+    this.AddBind("RadioXL_pocketNextStationKey", RadioXLBindSet.Radioport, RadioXLAction.NextStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_pocketPreviousStationKey", RadioXLBindSet.Radioport, RadioXLAction.PreviousStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_pocketShowPopupKey", RadioXLBindSet.Radioport, RadioXLAction.ShowPopup, EInputKey.IK_None);
+    this.AddBind("RadioXL_pocketNeverKey", RadioXLBindSet.Radioport, RadioXLAction.NeverAgain, EInputKey.IK_None);
+    this.AddBind("RadioXL_pocketMyStationKey", RadioXLBindSet.Radioport, RadioXLAction.MyStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiPreviousTabKey", RadioXLBindSet.Popup, RadioXLAction.UiPreviousTab, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiNextTabKey", RadioXLBindSet.Popup, RadioXLAction.UiNextTab, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiPreviousColumnKey", RadioXLBindSet.Popup, RadioXLAction.UiPreviousColumn, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiNextColumnKey", RadioXLBindSet.Popup, RadioXLAction.UiNextColumn, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiPlayKey", RadioXLBindSet.Popup, RadioXLAction.UiPlay, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiModeKey", RadioXLBindSet.Popup, RadioXLAction.UiMode, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiAddKey", RadioXLBindSet.Popup, RadioXLAction.UiAdd, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiRenameKey", RadioXLBindSet.Popup, RadioXLAction.UiRename, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiDeleteKey", RadioXLBindSet.Popup, RadioXLAction.UiDelete, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiBackKey", RadioXLBindSet.Popup, RadioXLAction.UiBack, EInputKey.IK_None);
   }
 
   private func AddBind(id: String, set: RadioXLBindSet, action: RadioXLAction, key: EInputKey) -> Void {
@@ -176,6 +203,21 @@ public class RadioXLControls extends ScriptableService {
       ArrayPush(this.m_skipped, station);
     } else {
       ArrayRemove(this.m_skipped, station);
+    }
+    return true;
+  }
+
+  public func IsStationHidden(station: CName) -> Bool {
+    return ArrayContains(this.m_hidden, station);
+  }
+
+  // True when the value changed.
+  public func SetStationHidden(station: CName, hidden: Bool) -> Bool {
+    if !IsNameValid(station) || Equals(hidden, this.IsStationHidden(station)) { return false; }
+    if hidden {
+      ArrayPush(this.m_hidden, station);
+    } else {
+      ArrayRemove(this.m_hidden, station);
     }
     return true;
   }

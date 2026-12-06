@@ -40,7 +40,7 @@ archive/pc/mod/<YourMod>.archive          (optional, the station's icon)
 ```
 
 The game shows the name and frequency together, `104.9 Your Station`. Songs can be MP3, OGG, FLAC, or WAV as 16-bit
-PCM. Every field is in [stations/README.md](red4ext/plugins/RadioXL/stations/README.md), and
+PCM (24-bit too, with AudioXL 0.11.1 or later). Every field is in [stations/README.md](red4ext/plugins/RadioXL/stations/README.md), and
 [example-station/](example-station/) is a working station to start from.
 
 ## For mod authors

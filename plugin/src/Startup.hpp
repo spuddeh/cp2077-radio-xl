@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: A car's radio, switched on with no station set, picks from its whole startup list.
-// File Version: 0.10.0
+// File Version: 1.0.0
 // ======================================================================================
 //
 // The receiver's turn-on block (found by the selected build's checks in Main.cpp) copies the car's
@@ -127,6 +127,12 @@ inline bool Install(uint8_t* aBlock, AllocateFn aAllocate, WriteFn aWrite)
     int failed = 0;
     for (const Site& s : sites)
     {
+        // The empty case is the pick's bound compare, which the roster patch has already checked and
+        // detoured to a stub by the time this runs: a jump there is that detour.
+        if (s.bytes == kEmpty && s.at == b.onPickCmp && aBlock[s.at] == 0xE9)
+        {
+            continue;
+        }
         if (std::memcmp(aBlock + s.at, s.bytes, s.len) != 0)
         {
             ++failed;

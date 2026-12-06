@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Puts custom stations on the radio dial, in the UI and in the cycling order.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: RED4ext by WopsS.
 // ======================================================================================
 //
@@ -298,32 +298,54 @@ public final static func GetRadioStationByUIIndex(index: Int32) -> ERadioStation
 // choice and it is kept, anchored to the station rather than the number, since a custom station
 // below 95.2 moves the number.
 
+//
+// Hidden stations are stepped over too, the walk bounded by the size of the dial, so hiding every
+// station leaves the receiver where it is.
+
 @replaceMethod(RadioStationDataProvider)
 public final static func GetNextStationTo(currentIndex: Int32) -> ERadioStationList {
   let total: Int32 = RadioXLDial.Total();
-  let current: Int32 = RadioStationDataProvider.GetRadioStationUIIndex(currentIndex);
   let skip: Int32 = RadioStationDataProvider.GetRadioStationUIIndex(EnumInt(ERadioStationList.MINIMAL_TECHNO));
-  current = current == skip - 1 ? skip : current;
-  return RadioStationDataProvider.GetRadioStationByUIIndex((current + 1) % total);
+  let current: Int32 = RadioStationDataProvider.GetRadioStationUIIndex(currentIndex);
+  let tried: Int32 = 0;
+  while tried < total {
+    current = current == skip - 1 ? skip : current;
+    current = (current + 1) % total;
+    let picked: ERadioStationList = RadioStationDataProvider.GetRadioStationByUIIndex(current);
+    if !RadioXLHidden.IsHidden(EnumInt(picked)) { return picked; }
+    tried += 1;
+  }
+  return IntEnum<ERadioStationList>(currentIndex);
 }
 
 @replaceMethod(RadioStationDataProvider)
 public final static func GetPreviousStationTo(currentIndex: Int32) -> ERadioStationList {
   let total: Int32 = RadioXLDial.Total();
-  let current: Int32 = RadioStationDataProvider.GetRadioStationUIIndex(currentIndex);
   let skip: Int32 = RadioStationDataProvider.GetRadioStationUIIndex(EnumInt(ERadioStationList.MINIMAL_TECHNO));
-  current = current == skip + 1 ? skip : current;
-  return RadioStationDataProvider.GetRadioStationByUIIndex((current - 1 + total) % total);
+  let current: Int32 = RadioStationDataProvider.GetRadioStationUIIndex(currentIndex);
+  let tried: Int32 = 0;
+  while tried < total {
+    current = current == skip + 1 ? skip : current;
+    current = (current - 1 + total) % total;
+    let picked: ERadioStationList = RadioStationDataProvider.GetRadioStationByUIIndex(current);
+    if !RadioXLHidden.IsHidden(EnumInt(picked)) { return picked; }
+    tried += 1;
+  }
+  return IntEnum<ERadioStationList>(currentIndex);
 }
 
 @replaceMethod(RadioStationDataProvider)
 public final static func GetNextStationPocketRadio(currentIndex: Int32) -> ERadioStationList {
-  if currentIndex == -1 {
-    return RadioStationDataProvider.GetRadioStationByUIIndex(0);
-  }
   let total: Int32 = RadioXLDial.Total();
-  let current: Int32 = RadioStationDataProvider.GetRadioStationUIIndex(currentIndex);
-  return RadioStationDataProvider.GetRadioStationByUIIndex((current + 1) % total);
+  let current: Int32 = currentIndex == -1 ? -1 : RadioStationDataProvider.GetRadioStationUIIndex(currentIndex);
+  let tried: Int32 = 0;
+  while tried < total {
+    current = (current + 1) % total;
+    let picked: ERadioStationList = RadioStationDataProvider.GetRadioStationByUIIndex(current);
+    if !RadioXLHidden.IsHidden(EnumInt(picked)) { return picked; }
+    tried += 1;
+  }
+  return RadioStationDataProvider.GetRadioStationByUIIndex(0);
 }
 
 // --- the vehicle radio list ----------------------------------------------------------------------
@@ -354,6 +376,17 @@ public final static func GetRadioStations(player: ref<GameObject>) -> array<ref<
       }
     }
     position += 1;
+  }
+
+  // Hidden stations leave the list. The first row, No Station, has no station behind it and stays.
+  let i: Int32 = ArraySize(list) - 1;
+  while i >= 1 {
+    let data = list[i] as RadioListItemData;
+    if IsDefined(data) && IsDefined(data.m_record) && data.m_record.Index() >= 0
+        && RadioXLHidden.IsHidden(EnumInt(RadioStationDataProvider.GetRadioStationByUIIndex(data.m_record.Index()))) {
+      ArrayErase(list, i);
+    }
+    i -= 1;
   }
   return list;
 }

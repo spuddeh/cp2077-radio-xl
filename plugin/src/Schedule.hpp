@@ -47,8 +47,9 @@ constexpr size_t kDynArraySize = 0xc;             // a DynArray is { entries, ca
 using Entry = uint32_t;
 
 // A bound on what a read believes, not a limit of the engine's: a count past it means the read is
-// not of a track list. The shard slot holds every installed song, several hundred and growing.
-constexpr uint32_t kMaxTracks = 8192;
+// not of a track list. The shard slot holds every installed song, so the bound matches AudioXL's
+// registry of 16384 rows (0.11.1 and later), the most songs that can be installed at once.
+constexpr uint32_t kMaxTracks = 16384;
 
 // audioRadioStationMetadata.tracks, from RTTI on first use. Zero until then.
 inline size_t g_tracksOffset = 0;
@@ -86,7 +87,7 @@ inline uintptr_t FindStation(uint64_t aNameHash)
     }
     const auto stations = clock::Read<uintptr_t>(manager + clock::kManagerStations);
     const auto count = clock::Read<uint32_t>(manager + clock::kManagerCount);
-    if (!stations || count > 256)
+    if (!stations || count > 1024)
     {
         return 0;
     }

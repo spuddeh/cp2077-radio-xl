@@ -114,7 +114,7 @@ export function Tracks() {
       const source = t.source
       wavChecks.set(t.id, source)
       void checkWav(source)
-        .catch(() => ({ reason: 'the page could not read the file', convertible: false }))
+        .catch(() => ({ reason: 'the page could not read the file', convertible: false, target: 16 as const }))
         .then((wavFault) => {
           const now = useStation.getState().tracks.find((x) => x.id === t.id)
           if (now?.source === source) updateTrack(t.id, { wavFault })
@@ -266,12 +266,12 @@ export function Tracks() {
       )}
       {convertible.length > 0 && (
         <Fault>
-          {convertible.length === 1 ? '1 WAV' : `${convertible.length} WAVs`} won&apos;t play in game. WAVs must be 16-bit PCM.{' '}
+          {convertible.length === 1 ? '1 WAV' : `${convertible.length} WAVs`} won&apos;t play in game. WAVs must be plain 16-bit or 24-bit PCM.{' '}
           {converting ? (
             `Converting ${converting.done + 1} of ${converting.total}...`
           ) : (
             <button type="button" className="link track-use" onClick={() => void convert(convertible.map((t) => t.id))}>
-              Convert {convertible.length === 1 ? 'it' : 'all'} to 16-bit
+              Convert {convertible.length === 1 ? 'it' : 'all'}
             </button>
           )}
         </Fault>
@@ -442,7 +442,7 @@ function TrackRow(props: {
             Won&apos;t play in game: {t.wavFault.reason}.{' '}
             {t.wavFault.convertible && !props.busy && (
               <button type="button" className="link track-use" onClick={props.onConvert}>
-                Convert to 16-bit
+                Convert to {t.wavFault.target}-bit
               </button>
             )}
           </span>

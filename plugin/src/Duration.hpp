@@ -476,9 +476,9 @@ inline float OggDuration(const std::filesystem::path& aPath)
 // ValidateWav, in its order, and it reports a failure only in its own log, once the file is loaded and
 // the station is built. A file that fails here is dropped at load like a missing one. AudioXL steps
 // from chunk to chunk without RIFF's pad byte, so an odd-sized chunk before the data chunk hides it.
-// 16-bit is stricter than AudioXL, which takes 24: the game's resampler (CAkResampler::Init) fails on
-// any depth but 16 and 32, so a 24-bit file passes AudioXL and plays silence.
-inline std::string WavRefusal(const std::filesystem::path& aPath)
+// A 24-bit file is taken only when `aTake24`: AudioXL 0.11.1 and later play it, while older AudioXL passes it
+// to the game's resampler (CAkResampler::Init), which fails on any depth but 16 and 32, and it plays silence.
+inline std::string WavRefusal(const std::filesystem::path& aPath, bool aTake24 = false)
 {
     std::ifstream in(aPath, std::ios::binary);
     uint8_t h[36];
@@ -510,9 +510,13 @@ inline std::string WavRefusal(const std::filesystem::path& aPath)
     {
         return std::to_string(channels) + " channels, not 1 to 8";
     }
-    if (bits != 16)
+    if (bits == 24 && !aTake24)
     {
-        return std::to_string(bits) + "-bit, not 16";
+        return "24-bit, which needs AudioXL 0.11.1 or later";
+    }
+    if (bits != 16 && bits != 24)
+    {
+        return std::to_string(bits) + "-bit, not 16 or 24";
     }
     const uint32_t rate = detail::LE32(h + 24);
     if (rate == 0 || rate > 192000)

@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: The script API: what other mods read from RadioXL, ask it to do, and hear from it.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // ======================================================================================
 //
 // **This class is the promise.** Every other class, function and native in RadioXL is public only
@@ -50,7 +50,7 @@ public enum RadioXLStreamState {
 
 public abstract class RadioXLAPI {
   public final static func Version() -> Int32 {
-    return 3;
+    return 4;
   }
 
   public final static func RegisterStation(name: String) -> Void {
@@ -257,6 +257,11 @@ public abstract class RadioXLAPI {
   public final static func IsStationSkipped(station: CName) -> Bool {
     let controls = RadioXLControls.Get();
     return IsDefined(controls) && controls.IsStationSkipped(station);
+  }
+
+  // Whether the station is hidden: it never plays, on any radio.
+  public final static func IsStationHidden(station: CName) -> Bool {
+    return RadioXLHidden.IsHiddenName(station);
   }
 
   public final static func IdentsMuted() -> Bool {
@@ -555,6 +560,16 @@ public abstract class RadioXLAPI {
     return true;
   }
 
+  // Hides or shows a station. The shard station cannot be hidden.
+  public final static func SetStationHidden(station: CName, hidden: Bool) -> Bool {
+    let controls = RadioXLControls.Get();
+    if !IsDefined(controls) || RadioXLAPI.EnumOf(station) < 0 || RadioXLIsShard(station) { return false; }
+    if !controls.SetStationHidden(station, hidden) { return false; }
+    RadioXLConfig.Persist();
+    RadioXLHidden.Changed(station, hidden, true);
+    return true;
+  }
+
   public final static func SetStationSkipped(station: CName, skipped: Bool) -> Bool {
     let controls = RadioXLControls.Get();
     if !IsDefined(controls) || RadioXLAPI.EnumOf(station) < 0 { return false; }
@@ -730,6 +745,7 @@ public abstract class RadioXLAPI {
       case RadioXLMix.Menus: c.muteMenus = muted; break;
       case RadioXLMix.PauseMenu: c.mutePauseMenu = muted; break;
       case RadioXLMix.Popups: c.mutePopups = muted; break;
+      case RadioXLMix.WorldVoices: c.muteWorldVoices = muted; break;
     }
     c.ApplyMix();
     RadioXLConfig.Persist();

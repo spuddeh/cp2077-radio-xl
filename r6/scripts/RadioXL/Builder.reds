@@ -11,7 +11,7 @@
 //              root and shown in place of the popup's frame; the Library opens it on a shard (R) or on
 //              a new one (+ NEW), and Back returns to the Library. Every change is saved at once. A
 //              shard left with no songs is deleted when the builder or the popup closes.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -199,14 +199,14 @@ public class RadioXLShardBuilder extends IScriptable {
   private let m_pendingSong: CName;
   private let m_trackCheck: DelayID;
   private let m_checking: Bool;
+  private let m_host: wref<inkCompoundWidget>;
 
   public func Build(owner: ref<VehicleRadioPopupGameController>) -> Void {
     let host = owner.GetRootCompoundWidget();
     if !IsDefined(host) { return; }
     let root = owner.SpawnFromExternal(host, r"radioxl\\gui\\shard_builder.inkwidget", n"builder") as inkCompoundWidget;
     if !IsDefined(root) { return; }
-    // The popup's root draws its first child on top: first, the builder covers the vignette too.
-    host.ReorderChild(root, 0);
+    this.m_host = host;
     root.SetAnchor(inkEAnchor.Fill);
     root.SetVisible(false);
     this.m_root = root;
@@ -344,7 +344,6 @@ public class RadioXLShardBuilder extends IScriptable {
     for window in [this.m_renameWindow, this.m_deleteWindow] {
       if IsDefined(window) {
         window.Reparent(host, -1);
-        host.ReorderChild(window, 0);
       }
     }
     i = 0;
@@ -402,6 +401,14 @@ public class RadioXLShardBuilder extends IScriptable {
 
   // --- opening and closing -----------------------------------------------------------------------
 
+  // The popup's root draws its first child on top, and its fadeOut finds its widgets by child-index path
+  // from that root. So the builder and its two windows sit at the end of the root and come to the front
+  // only while they show; the popup cannot close then, since the builder takes every action.
+  private func Raise(w: wref<inkWidget>, front: Bool) -> Void {
+    if !IsDefined(this.m_host) || !IsDefined(w) { return; }
+    this.m_host.ReorderChild(w, front ? 0 : this.m_host.GetNumChildren() - 1);
+  }
+
   public func Shown() -> Bool {
     return IsDefined(this.m_root) && this.m_open;
   }
@@ -415,6 +422,7 @@ public class RadioXLShardBuilder extends IScriptable {
     if at < 0 { return; }
     this.LoadShard(at);
     this.ListStations();
+    RadioXLPopupKeys.ShowKeys(this.m_root, this.Pad());
     let c: Int32 = 0;
     while c < ArraySize(this.m_chipSources) {
       this.m_chipSources[c] = -1;
@@ -433,6 +441,7 @@ public class RadioXLShardBuilder extends IScriptable {
     // The key that opened the builder (E on + NEW in the Library) also clicks whatever the pointer rests on,
     // which is now a builder widget: that click is dropped as proceed's own.
     this.m_proceedAt = EngineTime.ToFloat(GameInstance.GetEngineTime(GetGameInstance()));
+    this.Raise(this.m_root, true);
     this.m_root.SetVisible(true);
     let open = new inkAnimDef();
     let fade = new inkAnimTransparency();
@@ -463,6 +472,7 @@ public class RadioXLShardBuilder extends IScriptable {
     this.DropIfEmpty();
     this.m_open = false;
     this.m_root.SetVisible(false);
+    this.Raise(this.m_root, false);
     this.StopChecking();
     this.Frame(true);
     this.Sound();
@@ -475,6 +485,7 @@ public class RadioXLShardBuilder extends IScriptable {
       this.DropIfEmpty();
       this.m_open = false;
       this.m_root.SetVisible(false);
+      this.Raise(this.m_root, false);
     }
     this.StopChecking();
     let cs = GameInstance.GetCallbackSystem();
@@ -638,7 +649,9 @@ public class RadioXLShardBuilder extends IScriptable {
     let all: array<CName> = RadioXLAPI.Stations();
     // A stream station plays one endless track, which a shard cannot use.
     for station in all {
-      if NotEquals(station, slot) && !RadioXLAPI.IsStreamStation(station) { ArrayPush(this.m_stations, station); }
+      if NotEquals(station, slot) && !RadioXLAPI.IsStreamStation(station) && !RadioXLHidden.IsHiddenName(station) {
+        ArrayPush(this.m_stations, station);
+      }
     }
   }
 
@@ -749,10 +762,13 @@ public class RadioXLShardBuilder extends IScriptable {
   private func OpenRename() -> Void {
     if !IsDefined(this.m_renameInput) || this.m_renaming { return; }
     this.m_renaming = true;
+    this.Raise(this.m_renameWindow, true);
     this.m_renameWindow.SetVisible(true);
+    // Selected before it takes focus: the field then selects once it has measured the name, where a
+    // selection made while it still measures has no width and shows nothing.
     this.m_renameInput.SetText(this.Name());
-    this.m_renameInput.RequestSetFocus();
     this.m_renameInput.SelectAll();
+    this.m_renameInput.RequestSetFocus();
     this.Sound();
   }
 
@@ -764,6 +780,7 @@ public class RadioXLShardBuilder extends IScriptable {
     this.m_releasedFrame = GameInstance.GetFrameNumber(GetGameInstance());
     GameInstance.GetInkSystem().ResetFocus();
     this.m_renameWindow.SetVisible(false);
+    this.Raise(this.m_renameWindow, false);
     let name: String = this.m_renameInput.GetText();
     let shards = RadioXLShards.Get();
     if keep && StrLen(name) > 0 && NotEquals(name, this.Name()) && !ArrayContains(this.m_names, name)
@@ -788,6 +805,7 @@ public class RadioXLShardBuilder extends IScriptable {
     this.m_confirming = true;
     let text: String = StrReplace(RadioXLText("RadioXL.bldDeleteText"), "{name}", this.Name());
     this.SetText(this.m_deleteText, StrReplace(text, "{n}", IntToString(ArraySize(this.m_songs))));
+    this.Raise(this.m_deleteWindow, true);
     this.m_deleteWindow.SetVisible(true);
     this.Sound();
   }
@@ -796,6 +814,7 @@ public class RadioXLShardBuilder extends IScriptable {
     if !this.m_confirming { return; }
     this.m_confirming = false;
     this.m_deleteWindow.SetVisible(false);
+    this.Raise(this.m_deleteWindow, false);
     this.Sound();
   }
 
@@ -807,6 +826,7 @@ public class RadioXLShardBuilder extends IScriptable {
     let name: String = this.Name();
     this.m_confirming = false;
     this.m_deleteWindow.SetVisible(false);
+    this.Raise(this.m_deleteWindow, false);
     if !IsDefined(shards) || !shards.Delete(name) { return; }
     this.m_names = shards.Names();
     if ArraySize(this.m_names) == 0 {
@@ -940,8 +960,11 @@ public class RadioXLShardBuilder extends IScriptable {
 
   // Every action the popup hears while the builder shows comes here, and none goes on to the popup.
   public func Act(action: ListenerAction) -> Void {
-    let name: CName = ListenerAction.GetName(action);
-    let type: gameinputActionType = ListenerAction.GetType(action);
+    this.ActNamed(ListenerAction.GetName(action), ListenerAction.GetType(action), ListenerAction.GetValue(action));
+  }
+
+  // The same, from a RadioXL key row: the game action it stands for.
+  public func ActNamed(name: CName, type: gameinputActionType, value: Float) -> Void {
     if this.Typing() { return; }
     if Equals(name, n"proceed") && Equals(type, gameinputActionType.BUTTON_PRESSED) {
       this.m_proceedAt = EngineTime.ToFloat(GameInstance.GetEngineTime(GetGameInstance()));
@@ -957,11 +980,11 @@ public class RadioXLShardBuilder extends IScriptable {
       return;
     }
     if Equals(name, n"left_trigger") || Equals(name, n"right_trigger") {
-      this.Trigger(name, ListenerAction.GetValue(action));
+      this.Trigger(name, value);
       return;
     }
     if Equals(name, n"mouse_wheel") {
-      if ListenerAction.GetValue(action) != 0.0 { this.Scroll(ListenerAction.GetValue(action) > 0.0); }
+      if value != 0.0 { this.Scroll(value > 0.0); }
       return;
     }
     let press: Bool = Equals(type, gameinputActionType.BUTTON_PRESSED);

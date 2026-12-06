@@ -3,6 +3,12 @@
 One entry per builder version. The version is in `package.json` and printed at the foot of the page.
 `scripts/nexus-builder-file.py` turns the newest entry into the Nexus misc file's description.
 
+## 0.6.0
+- A 24-bit WAV is kept at 24-bit. It plays with AudioXL 0.11.1 or later. One in a layout AudioXL refuses is
+  rewritten as a plain 24-bit WAV with the same samples.
+- A RadioExt mod that holds several stations lists them all. Each converts into the form on its own, and
+  the list stays on the RadioExt tab with the converted ones marked, so the next one needs no second drop.
+
 ## 0.5.1
 - An icon built in Firefox keeps its transparency. It showed in game as a solid box.
 

@@ -17,7 +17,7 @@
 //              show method is private, so a popup asked for by a key is a raised
 //              VehicleRadioSongChanged carrying the track already playing; RadioXLPopup marks
 //              that event as this mod's so it is not also read as a new song.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -45,6 +45,15 @@ public class RadioXLPopup extends ScriptableService {
   // receiver itself.
   public func Show(gi: GameInstance, track: CName) -> Void {
     this.m_force = true;
+    this.m_suppress = true;
+    let evt = new VehicleRadioSongChanged();
+    evt.radioSongName = track;
+    GameInstance.GetUISystem(gi).QueueEvent(evt);
+  }
+
+  // A song change that is not a new track: the popup shows as for any song change, under the same
+  // switches, and nothing counts it as a song. A stream's new title is one.
+  public func Announce(gi: GameInstance, track: CName) -> Void {
     this.m_suppress = true;
     let evt = new VehicleRadioSongChanged();
     evt.radioSongName = track;

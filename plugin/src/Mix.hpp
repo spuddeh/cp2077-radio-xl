@@ -5,14 +5,17 @@
 // File Version: 0.8.0
 // ======================================================================================
 //
-// Seven switches, each on by default (the game's own behaviour):
+// Eight switches, each on by default (the game's own behaviour):
 //   combat music  - Music_Systemic_Combat ducks the player radio bus by -96 dB while it plays
 //   police music  - Music_Systemic_Police, the same duck
 //   voices        - five side-chain curves lower the player radio while anyone speaks
+//   world voices  - four side-chain curves and vo_dialog_active on each radio sound lower world, shop and
+//                   traffic radios while anyone speaks
 //   megabuilding  - H10's building music turns the Radioport down through rms_loudness_pocket_radio_mb
 //   menus         - a gameplay menu pauses the player radio, and its states lower and muffle it
 //   pause menu    - the pause menu does the same through the same call, then pauses all audio
-//   wheels, popups - the radialMenu time dilation posts global_menu_radial_open, which mutes the radio's buses
+//   wheels, popups - the radialMenu time dilation posts global_menu_radial_open, and the quickhack screen
+//                    global_menu_hacking_open; each mutes the radio's buses
 // And a boost: a bus volume above 0 dB on the player radio's top bus, which neither game slider can reach.
 // A duck is switched by writing its entry's volume on the ducking bus; a curve by loading it again
 // through the bank's own curve loader, flat or as shipped. Every Wwise address is reached from a
@@ -50,6 +53,7 @@ enum Switch : int
     kMenus,
     kPauseMenu,
     kPopups,
+    kWorldVoices,
     kSwitchCount
 };
 
@@ -100,11 +104,14 @@ constexpr Pause kPauses[] = {
     {890107075, 666212655},   // Music_Diagetic
 };
 
-// global_menu_radial_open mutes these two of its 27 buses for the radio: type 0x0602, one object, a bus. Aimed at
-// id 0 they mute nothing, and global_menu_radial_close's unmutes are left alone.
+// global_menu_radial_open (wheels, popups) and global_menu_hacking_open (the quickhack screen) each mute the
+// radio's two buses: type 0x0602, one object, a bus. Aimed at id 0 they mute nothing, and the matching close
+// events' unmutes are left alone. Both events are in sfx_container.bnk.
 constexpr Pause kPopupMutes[] = {
-    {187962740, 666212655, 0x0602},   // Music_Diagetic
-    {1014189458, 4067771226, 0x0602},  // Music_Radio_Car_Player_DVR
+    {187962740, 666212655, 0x0602},   // radial: Music_Diagetic
+    {1014189458, 4067771226, 0x0602},  // radial: Music_Radio_Car_Player_DVR
+    {46978347, 666212655, 0x0602},    // hacking: Music_Diagetic
+    {52773392, 4067771226, 0x0602},   // hacking: Music_Radio_Car_Player_DVR
 };
 
 // The pause menu's pause of all audio: type 0x0204, no target. Written as a pause of one object aimed
@@ -175,6 +182,30 @@ constexpr Curve kCurves[] = {
     {kVoices, kBuses, 4067771226, 3564350091, 0, 213041943},   // rms_loudness_VO_Dialog_Important, volume
     {kVoices, kBuses, 4067771226, 3564350091, 2, 532204427},   // rms_loudness_VO_Dialog_Important, low-pass
     {kMegabuilding, kNodes, 228915200, 2492096760, 0, 68480862},  // radio_pocket, rms_loudness_pocket_radio_mb
+    // Music_Diagetic_RTPC, the parent of world, shop and traffic radios. 2757160472 is metered on a bus beside the
+    // dialogue meters' and drives only filters.
+    {kWorldVoices, kBuses, 1151059771, 3564350091, 0, 312272973},  // rms_loudness_VO_Dialog_Important, volume
+    {kWorldVoices, kBuses, 1151059771, 949106528, 0, 692823977},   // rms_loudness_VO_Gameplay, volume
+    {kWorldVoices, kBuses, 1151059771, 2757160472, 2, 100978523},  // 2757160472, low-pass
+    {kWorldVoices, kBuses, 1151059771, 2757160472, 3, 357695467},  // 2757160472, high-pass
+    // vo_dialog_active on the radio sounds and mixers under radio mixer 924789914 that carry it, volume (0) and filter
+    // (2). None of them is the player's radio.
+    {kWorldVoices, kNodes, 161720350, 724631792, 2, 665554228},
+    {kWorldVoices, kNodes, 161720350, 724631792, 0, 935749646},
+    {kWorldVoices, kNodes, 246027922, 724631792, 2, 586144886},
+    {kWorldVoices, kNodes, 246027922, 724631792, 0, 110704784},
+    {kWorldVoices, kNodes, 344240012, 724631792, 0, 389810559},
+    {kWorldVoices, kNodes, 395918678, 724631792, 2, 9495935},
+    {kWorldVoices, kNodes, 541347172, 724631792, 0, 55776333},
+    {kWorldVoices, kNodes, 541347172, 724631792, 2, 103780608},
+    {kWorldVoices, kNodes, 734595893, 724631792, 0, 872550287},
+    {kWorldVoices, kNodes, 838192876, 724631792, 0, 520714365},
+    {kWorldVoices, kNodes, 874614889, 724631792, 0, 888050981},
+    {kWorldVoices, kNodes, 890677301, 724631792, 0, 704591179},
+    {kWorldVoices, kNodes, 995266495, 724631792, 0, 330481311},
+    {kWorldVoices, kNodes, 995266495, 724631792, 2, 207959032},
+    {kWorldVoices, kNodes, 1016016004, 724631792, 0, 860913690},
+    {kWorldVoices, kNodes, 1016016004, 724631792, 2, 851835680},
 };
 
 // The boost is a bus volume on the two buses the player radio plays through: Music_Diagetic_Radios_Vehicle_Player_DVR
@@ -240,7 +271,7 @@ inline uintptr_t* g_indexVar = nullptr;
 inline LPCRITICAL_SECTION g_lock = nullptr;
 inline std::mutex g_captureMutex;
 inline Captured g_captured[kCurveCount];
-inline std::atomic<bool> g_mutes[kSwitchCount] = {true, true, true, true, true, true, true};
+inline std::atomic<bool> g_mutes[kSwitchCount] = {true, true, true, true, true, true, true, true};
 // The pause menu runs the gameplay menus' pause before its own, so script says it is opening first.
 inline std::atomic<bool> g_pauseMenuOpen{false};
 inline std::atomic<bool> g_pending{false};
@@ -275,6 +306,7 @@ inline const char* Name(Switch aSwitch)
     case kMenus: return "menus";
     case kPauseMenu: return "pause menu";
     case kPopups: return "wheels and popups";
+    case kWorldVoices: return "voices near world radios";
     default: return "?";
     }
 }

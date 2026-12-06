@@ -13,7 +13,7 @@
 //              opens it there (Builder.reds). The rows are a fixed set re-labelled as the list
 //              scrolls. Focus and the pointer are shared with the station list and the equalizer
 //              through the popup.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -428,7 +428,7 @@ public class RadioXLLibraryPanel extends IScriptable {
     let shard: CName = RadioXLAPI.ShardStation();
     let all: array<CName> = RadioXLAPI.Stations();
     for station in all {
-      if NotEquals(station, shard) { ArrayPush(this.m_stationList, station); }
+      if NotEquals(station, shard) && !RadioXLHidden.IsHiddenName(station) { ArrayPush(this.m_stationList, station); }
     }
   }
 

@@ -67,7 +67,7 @@ enum WalkStop : int
     kWalkNoRoot,        // the engine root is null
     kWalkNoAudio,       // root + rootAudioSystem is null
     kWalkNoManager,     // audio system + 0xe0 is null
-    kWalkBadArray,      // the station array is null or its count is past 256
+    kWalkBadArray,      // the station array is null or its count is past 1024
     kWalkOutsideImage,  // a station's vtable or its GetName is outside the game's image
 };
 inline volatile int g_walkStop = kWalkNoRoot;
@@ -193,7 +193,7 @@ inline float ReadClock(uint64_t aNameHash)
     }
     const auto stations = Read<uintptr_t>(manager + kManagerStations);
     const auto count = Read<uint32_t>(manager + kManagerCount);
-    if (!stations || count > 256)
+    if (!stations || count > 1024)
     {
         g_walkStop = kWalkBadArray;
         return -1.0f;
@@ -386,7 +386,7 @@ inline void LogWalk()
         Log("station walk: the radio manager at audio system +0xe0 is null");
         break;
     case kWalkBadArray:
-        Log("station walk: the radio manager's station array is null or holds past 256 stations");
+        Log("station walk: the radio manager's station array is null or holds past 1024 stations");
         break;
     default:
         break;

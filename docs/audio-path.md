@@ -18,8 +18,10 @@ from the archive depot and a loose file is never found.
 
 ## What the framework uses instead: `mod_sfx_radio`
 
-`[M]` The engine has a **custom-sound registry** of 4096 rows. It is the path REDmod's `customSounds`
-writes into. A row is a name, a type, PCM data and a format. Posting a row's name plays the **type's**
+`[M]` The engine has a **custom-sound registry**: 16384 rows with AudioXL 0.11.1 and later (REDmod's `customSounds`
+share the first 4096), 4096 rows before. Every RadioXL track and ident is one row. On AudioXL 0.11.0 and older the
+4097th registration is refused (`registry full (4096)` in AudioXL's log) and that song is silent. Measured on 0.11.2:
+5283 rows registered and the last one heard playing. A row is a name, a type, PCM data and a format. Posting a row's name plays the **type's**
 event, with the row's PCM fed through a Wwise Audio Input source. AudioXL fills that registry.
 
 `mod_sfx_radio` is one of the game's own types, in the game's `mod` bank. In SoundDB its PLAY target

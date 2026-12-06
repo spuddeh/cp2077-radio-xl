@@ -1,8 +1,9 @@
 /**
  * Whether a WAV will play in game, and the conversion for one that will not. AudioXL takes a WAV
  * only with its `fmt` chunk first, format tag 1, and a walk from chunk to chunk with no pad byte that
- * reaches `data`, at 500 MB or less. Past that, the game's audio engine plays 16-bit integer samples
- * only: a 24-bit file passes AudioXL's own check and is silent.
+ * reaches `data`, at 500 MB or less, in 16-bit or 24-bit integer samples (24-bit from AudioXL 0.11.1).
+ * A 24-bit file in a layout AudioXL refuses is rewritten as plain 24-bit, its samples copied exactly;
+ * every other depth is converted to 16-bit.
  */
 
 const MAX_BYTES = 0x1f400000
@@ -16,6 +17,8 @@ export interface WavFault {
   reason: string
   /** False when the file needs a re-export or another format, not this page's conversion. */
   convertible: boolean
+  /** The bit depth the conversion writes. */
+  target: 16 | 24
 }
 
 /** What a conversion reads from a file, wherever its chunks sit. */
@@ -90,8 +93,13 @@ function canConvert(l: WavLayout): boolean {
   )
 }
 
+/** 24-bit integer audio stays 24-bit; any other depth becomes 16-bit. */
+function targetBits(l: WavLayout): 16 | 24 {
+  return l.encoding === 'int' && l.bits === 24 ? 24 : 16
+}
+
 function convertedBytes(l: WavLayout): number {
-  return 44 + Math.floor(l.dataSize / (l.channels * (l.bits / 8))) * l.channels * 2
+  return 44 + Math.floor(l.dataSize / (l.channels * (l.bits / 8))) * l.channels * (targetBits(l) / 8)
 }
 
 /** True when AudioXL's own walk, which skips no pad byte, reaches a `data` chunk inside the file. */
@@ -115,22 +123,25 @@ function depthName(l: WavLayout): string {
 /** Null when the WAV will play, else what is wrong with it. */
 export async function checkWav(blob: Blob): Promise<WavFault | null> {
   const layout = await readLayout(blob)
-  if (!layout) return { reason: 'the page cannot read it as a WAV', convertible: false }
+  if (!layout) return { reason: 'the page cannot read it as a WAV', convertible: false, target: 16 }
 
   const reason = await playReason(blob, layout)
   if (!reason) return null
+  const target = targetBits(layout)
   if (layout.encoding === 'other') {
-    return { reason: `${reason}. Export it from your audio editor as 16-bit PCM, or as FLAC`, convertible: false }
+    return { reason: `${reason}. Export it from your audio editor as 16-bit or 24-bit PCM, or as FLAC`, convertible: false, target }
   }
-  if (!canConvert(layout)) return { reason: `${reason}. Export it from your audio editor as 16-bit PCM`, convertible: false }
+  if (!canConvert(layout)) {
+    return { reason: `${reason}. Export it from your audio editor as 16-bit or 24-bit PCM`, convertible: false, target }
+  }
   if (convertedBytes(layout) > MAX_BYTES) {
-    return { reason: `${reason}, and at 16-bit it is still over the 500 MB limit. Use FLAC, or split it`, convertible: false }
+    return { reason: `${reason}, and at ${target}-bit it is still over the 500 MB limit. Use FLAC, or split it`, convertible: false, target }
   }
-  return { reason, convertible: true }
+  return { reason, convertible: true, target }
 }
 
 async function playReason(blob: Blob, l: WavLayout): Promise<string | null> {
-  if (l.encoding !== 'int' || l.bits !== 16) return depthName(l)
+  if (l.encoding !== 'int' || (l.bits !== 16 && l.bits !== 24)) return depthName(l)
   if (blob.size > MAX_BYTES) return 'over the 500 MB limit'
   if (blob.size < MIN_BYTES) return 'too short'
   const h = await bytes(blob, 0, 36)
@@ -139,7 +150,7 @@ async function playReason(blob: Blob, l: WavLayout): Promise<string | null> {
   if (h.getUint16(20, true) !== 1) return 'it has an extended header'
   if (l.channels < 1 || l.channels > MAX_CHANNELS) return `${l.channels} channels`
   if (l.rate < 1 || l.rate > MAX_RATE) return `a sample rate of ${l.rate} Hz`
-  const frameBytes = l.channels * 2
+  const frameBytes = l.channels * (l.bits / 8)
   if (h.getUint32(28, true) !== frameBytes * l.rate || h.getUint16(32, true) !== frameBytes) {
     return 'its header contradicts itself'
   }
@@ -147,7 +158,7 @@ async function playReason(blob: Blob, l: WavLayout): Promise<string | null> {
   return null
 }
 
-function header(l: WavLayout, dataBytes: number): ArrayBuffer {
+function header(l: WavLayout, dataBytes: number, bits: 16 | 24): ArrayBuffer {
   const out = new DataView(new ArrayBuffer(44))
   const put = (at: number, text: string) => {
     for (let i = 0; i < text.length; i++) out.setUint8(at + i, text.charCodeAt(i))
@@ -160,9 +171,9 @@ function header(l: WavLayout, dataBytes: number): ArrayBuffer {
   out.setUint16(20, 1, true)
   out.setUint16(22, l.channels, true)
   out.setUint32(24, l.rate, true)
-  out.setUint32(28, l.rate * l.channels * 2, true)
-  out.setUint16(32, l.channels * 2, true)
-  out.setUint16(34, 16, true)
+  out.setUint32(28, l.rate * l.channels * (bits / 8), true)
+  out.setUint16(32, l.channels * (bits / 8), true)
+  out.setUint16(34, bits, true)
   put(36, 'data')
   out.setUint32(40, dataBytes, true)
   return out.buffer
@@ -191,19 +202,22 @@ function reader(l: WavLayout): (view: DataView, at: number) => number {
   }
 }
 
-/** The same audio as a plain 16-bit PCM WAV. A file already 16-bit keeps its samples exactly. */
+/** The same audio as a plain PCM WAV: 16-bit and 24-bit files keep their samples exactly, any other
+ * depth becomes 16-bit. */
 export async function convertWav(blob: Blob, onProgress?: (fraction: number) => void): Promise<Blob> {
   const l = await readLayout(blob)
   if (!l || !canConvert(l)) throw new Error('The page cannot convert this file.')
   const inSample = l.bits / 8
   const inFrame = inSample * l.channels
   const frames = Math.floor(l.dataSize / inFrame)
-  const outBytes = frames * l.channels * 2
-  if (l.encoding === 'int' && l.bits === 16) {
-    return new Blob([header(l, outBytes), blob.slice(l.dataStart, l.dataStart + outBytes)], { type: 'audio/wav' })
+  const bits = targetBits(l)
+  if (l.encoding === 'int' && (l.bits === 16 || l.bits === 24)) {
+    const outBytes = frames * inFrame
+    return new Blob([header(l, outBytes, bits), blob.slice(l.dataStart, l.dataStart + outBytes)], { type: 'audio/wav' })
   }
+  const outBytes = frames * l.channels * 2
   const read = reader(l)
-  const parts: BlobPart[] = [header(l, outBytes)]
+  const parts: BlobPart[] = [header(l, outBytes, 16)]
   for (let done = 0; done < frames; done += CHUNK_FRAMES) {
     const count = Math.min(CHUNK_FRAMES, frames - done)
     const from = l.dataStart + done * inFrame

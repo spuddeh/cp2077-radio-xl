@@ -19,7 +19,7 @@
 //
 //              IN ORDER keeps exactly one entry in the slot's remaining list, the song after the
 //              one playing, so the engine's own pick lands on it.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: Codeware by psiberx.
 // ======================================================================================
 
@@ -202,7 +202,8 @@ public class RadioXLShards extends ScriptableService {
     return this.Playable(RadioXLShardSongs.Every(catalog.CookedMetadata(), impulse));
   }
 
-  // The songs the deck would play now, in the order given. A song on no station is dropped.
+  // The songs the deck would play now, in the order given. A song on no station, or on a hidden
+  // one, is dropped.
   private func Playable(songs: array<CName>) -> array<CName> {
     let out: array<CName>;
     let catalog = RadioXLCatalog.Get();
@@ -211,7 +212,8 @@ public class RadioXLShards extends ScriptableService {
     let gi = GetGameInstance();
     for song in songs {
       let owner = catalog.Owner(song);
-      if IsDefined(owner) && !RadioXLIsShard(owner.name) && deck.CanPlay(gi, catalog.Track(owner, song)) {
+      if IsDefined(owner) && !RadioXLIsShard(owner.name) && !RadioXLHidden.IsHiddenName(owner.name)
+          && deck.CanPlay(gi, catalog.Track(owner, song)) {
         ArrayPush(out, song);
       }
     }
@@ -310,6 +312,12 @@ public class RadioXLShards extends ScriptableService {
     RadioXLEvents.ShardEjected(was);
     RadioXLEqualiser.Apply();
     return true;
+  }
+
+  // A station was hidden or shown: the slotted shard, All songs or the player's own, is written again
+  // without the hidden station's songs.
+  public func HiddenChanged() -> Void {
+    this.Apply(false);
   }
 
   // The Impulse switch changed: All songs is rebuilt if it is in the slot.

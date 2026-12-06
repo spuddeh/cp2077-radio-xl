@@ -9,7 +9,7 @@
 //              movement as a slide of its own. A row's hover
 //              is what the settings menu's row controller does: the label's Hover state and the row's
 //              highlight.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // ======================================================================================
 
 module RadioXL

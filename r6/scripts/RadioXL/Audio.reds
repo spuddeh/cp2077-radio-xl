@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: The AudioXL bridge - the one place this framework talks about sound.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: AudioXL by DigitalVixen.
 // ======================================================================================
 //
@@ -21,6 +21,18 @@ import AudioXL.*
 // a 2D sound on a mixer: nothing owns it, so the radio system cannot stop it, a car cannot take it
 // over from the Radioport, and it is audible at a world device whether or not that device plays.
 // A station is a voice on the radio's own emitter, never a sound played alongside it.
+// A second way in for the station registration. RadioXL writes its stations from its own
+// Resource/Load listener; a mod that loads the cooked metadata from its OnLoad can finish the load
+// before that listener exists. AudioXL hands the same resource to its patchers, so RadioXL also
+// registers one. Whichever arrives first writes the stations; the other finds them done.
+public class RadioXLStationPatcher extends AudioXLPatcher {
+  public func Name() -> String { return "RadioXL stations"; }
+  public func Apply(md: ref<audioCookedMetadataResource>) -> Void {
+    let service = RadioXLService.Get();
+    if IsDefined(service) { service.RegisterFrom(md); }
+  }
+}
+
 public class RadioXLAudio {
 
   public final static func Register(event: CName, file: String, type: CName) -> Bool {
@@ -45,6 +57,15 @@ public class RadioXLAudio {
 
   // The level trim on a row's samples. False when the row does not exist yet: AudioXL queues a
   // registration made before the engine's audio system is up, and a queued row has no gain to set.
+  public final static func RegisterStationPatcher() -> Void {
+    AudioXLAPI.RegisterPatcher(new RadioXLStationPatcher());
+  }
+
+  // The latest song title a stream sent (its ICY metadata); "" when it sent none.
+  public final static func StreamTitle(event: CName) -> String {
+    return AudioXLNative.StreamTitle(event);
+  }
+
   public final static func SetGain(event: CName, gain: Float) -> Bool {
     return AudioXLNative.SetGain(event, gain);
   }

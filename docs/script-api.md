@@ -43,12 +43,12 @@ In CET the class is `RadioXL_RadioXLAPI`. A Lua string works anywhere a `CName` 
    it from uninitialised memory, which can crash the game.
 3. **Check `IsReady()`, or wait for `RadioXL/Ready`, before reading.** The station list is built when the first
    session is ready.
-4. **Check `Version()`.** It goes up whenever the API gains or changes something, and it is `3`. The
+4. **Check `Version()`.** It goes up whenever the API gains or changes something, and it is `4`. The
    [version history](#version-history) says what each one added.
 5. **To require a RadioXL version, import its marker.** Import it unguarded, as `import RadioXL.Api0_11.*`. A player
    on an older RadioXL who has RedRequire (bundled with RedFunctions 0.15.0 or later) is told which version your mod
    needs, and anyone else gets redscript's own error. `Api0_9` is the API as of 0.9, `Api0_10` adds
-   `RadioXLMix.PauseMenu` and `RadioXLMix.Popups`, and `Api0_11` adds shards. A marker is never removed, and a new
+   `RadioXLMix.PauseMenu` and `RadioXLMix.Popups`, `Api0_11` adds shards, and `Api1_0` adds hidden stations, `RadioXL/TrafficChanged` and `RadioXL/SegmentStarted`. A marker is never removed, and a new
    one comes only with a release that adds to the API.
 
 ## Reading
@@ -93,6 +93,7 @@ In CET the class is `RadioXL_RadioXLAPI`. A Lua string works anywhere a `CName` 
 | `IsSongPlayable(track)` | `Bool`, whether RadioXL would play it now. **Check this before playing a song of your own**: it is false for a song the player switched off |
 | `MyStation()` | `CName`, `n"None"` when unset |
 | `IsStationSkipped(station)` | `Bool`, whether the station keys step over it |
+| `IsStationHidden(station)` | `Bool`, whether the station is hidden: it never plays, on any radio |
 | `IdentsMuted()`, `NewsMuted()` | `Bool` |
 | `SilencedBy()` | `array<CName>`, the restrictions silencing the Radioport now, by `PocketRadioRestrictions` member name such as `PhoneCall`. A restriction held only by situations the player switched off is not listed |
 
@@ -122,7 +123,7 @@ Every mute switch defaults to true, the game's own behaviour.
 | Function | Returns |
 | --- | --- |
 | `SituationMuted(situation)` | `Bool`, whether the radio is silenced in a `RadioXLSituation`, as the game does: `Calls`, `Scenes`, `DrivingScenes`, `Clubs`, `SafeAreas`, `Quests` |
-| `MixMuted(mix)` | `Bool`, whether the radio is lowered or muted in a `RadioXLMix` part of the mix, as the game does: `CombatMusic`, `PoliceMusic`, `Voices`, `Megabuilding`, `Menus`, `PauseMenu`, `Popups` |
+| `MixMuted(mix)` | `Bool`, whether the radio is lowered or muted in a `RadioXLMix` part of the mix, as the game does: `CombatMusic`, `PoliceMusic`, `Voices`, `Megabuilding`, `Menus`, `PauseMenu`, `Popups`, `WorldVoices` (world, shop and traffic radios while anyone speaks) |
 | `TrafficStations()` | `RadioXLTrafficMode`: `Shared` (cars whose list holds the stations most cars share), `All`, `Off` |
 | `RandomWorldRadios()` | `Bool`, whether a world radio or jukebox that starts at random may land on a custom station |
 | `RandomStreams()` | `Bool`, whether that pick may land on a stream station |
@@ -162,6 +163,7 @@ history all stay right.
 | `TuneStation(station)` | tunes the radio that is playing |
 | `SetSongState(track, state)` | sets a song as the Stations tab does, and saves it. Switching off the song playing moves on |
 | `SetStationSkipped(station, skipped)` | saved |
+| `SetStationHidden(station, hidden)` | saved. A hidden station is off the station list, the Library and the shard builder, stepped over by every next and previous, never a world radio's or traffic car's pick, its songs leave every shard, and a radio that tunes to it moves on. `Stations()` still lists it. The shard station cannot be hidden |
 | `SetMyStation(station)` | `n"None"` clears it |
 | `SetIdentsMuted(muted)`, `SetNewsMuted(muted)` | saved |
 | `ShowNowPlaying(popup)` | the radio popup when `popup` is true, else the on-screen line |
@@ -193,10 +195,13 @@ history all stay right.
 | `RadioXL/Silenced` | `RadioXLSilencedEvent` | `Restriction()`, `Silenced()` |
 | `RadioXL/MyStationChanged` | `RadioXLMyStationChangedEvent` | `Station()` |
 | `RadioXL/StationSkipChanged` | `RadioXLStationSkipChangedEvent` | `Station()`, `Skipped()` |
+| `RadioXL/StationHiddenChanged` | `RadioXLStationHiddenChangedEvent` | `Station()`, `Hidden()` |
 | `RadioXL/EqChanged` | `RadioXLEqChangedEvent` | `Station()`, `Preset()`: the preset the radio plays, whenever it or the station changes |
 | `RadioXL/ShardSlotted` | `RadioXLShardSlottedEvent` | `Name()`: the shard slotted, `""` for All songs |
 | `RadioXL/ShardEjected` | `RadioXLShardEjectedEvent` | `Name()`: the shard that came out, because another station was picked on the same radio or the shard was removed |
 | `RadioXL/ShardsChanged` | `RadioXLShardsChangedEvent` | `Name()`: a shard added, changed or removed |
+| `RadioXL/SegmentStarted` | `RadioXLSegmentStartedEvent` | `Station()`, `Kind()`, `Scene()`, `Entry()`: a DJ line, a news bulletin, an ad or a station ident started on a station, heard or not. `Kind()` is a `RadioXLSegmentKind`: `Dj`, `News`, `Ad` or `Ident`. `Scene()` is the announcement scene's depot path and `Entry()` the entry it starts at; for an ident `Scene()` is empty and `Entry()` is the ident's track event, which for a vanilla station's ident can be a name with no text (compare it, never print it). `Scene()` is also empty for a scene RadioXL does not know, which is reported as `Dj` |
+| `RadioXL/TrafficChanged` | `RadioXLTrafficChangedEvent` | `Mode()`, `Lists()`: RadioXL has rewritten the traffic car lists (at load, and when the traffic setting changes); `Lists()` is how many carry custom stations. A mod that edits those lists applies its edits again here |
 
 **Redscript:** register by name. Register `RadioXL/Ready` with `sticky` set, so your mod still gets it if it loads
 after RadioXL.
@@ -226,7 +231,22 @@ end)
 
 The methods are `OnReady`, `OnSongChanged`, `OnStationChanged`, `OnRadioPower`,
 `OnCatalogRefreshed`, `OnSongStateChanged`, `OnMutesChanged`, `OnSilenced`, `OnMyStationChanged`,
-`OnStationSkipChanged`, `OnEqChanged`, `OnShardSlotted`, `OnShardEjected` and `OnShardsChanged`. A CET mod that starts after `Ready` has fired checks `IsReady()` instead.
+`OnStationSkipChanged`, `OnEqChanged`, `OnShardSlotted`, `OnShardEjected`, `OnShardsChanged`, `OnTrafficChanged`, `OnStationHiddenChanged` and `OnSegmentStarted`. A CET mod that starts after `Ready` has fired checks `IsReady()` instead.
+
+A mod that ducks its own sound under the news:
+
+```swift
+public class RadioXLDocSegments extends ScriptableService {
+  private cb func OnLoad() {
+    GameInstance.GetCallbackSystem().RegisterCallback(n"RadioXL/SegmentStarted", this, n"OnSegment");
+  }
+  private cb func OnSegment(evt: ref<RadioXLSegmentStartedEvent>) {
+    if Equals(evt.Kind(), RadioXLSegmentKind.News) {
+      let station = evt.Station();
+    }
+  }
+}
+```
 
 ## Station data for your mod
 
@@ -270,3 +290,4 @@ Listen for `RadioXL/SongStateChanged` to drop a song the moment the player switc
 | 1 | 0.6.0 | First release |
 | 2 | 0.8.0 | Sound: the equaliser, its presets and each station's own preset or bands, processing and the volume boost, and `RadioXL/EqChanged`. The mute situations and mix switches. The traffic and random-pick settings (0.7.0) |
 | 3 | 0.11.0 | Shards: list them and their songs, slot and eject, and `RadioXL/ShardSlotted`, `ShardEjected` and `ShardsChanged` |
+| 4 | 1.0.0 | Hidden stations: `IsStationHidden`, `SetStationHidden` and `RadioXL/StationHiddenChanged`. `RadioXL/TrafficChanged`. `RadioXL/SegmentStarted` |

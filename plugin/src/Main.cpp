@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Extends the engine's radio station roster so custom stations are real stations.
-// File Version: 0.7.0
+// File Version: 1.0.0
 // Credits: RED4ext by WopsS. AudioXL by DigitalVixen for the plugin shape.
 // ======================================================================================
 //
@@ -35,6 +35,7 @@
 #include "Folder.hpp"
 #include "Manifest.hpp"
 #include "Schedule.hpp"
+#include "Segments.hpp"
 #include "Text.hpp"
 #include "Turndown.hpp"
 
@@ -104,6 +105,7 @@ constexpr size_t kHandoverCall   = 0x47;  // E8 rel32         call name -> index
 constexpr size_t kHandoverCmp    = 0x4E;  // 83 F8 0E         cmp eax, 14
 constexpr size_t kHandoverCmpImm = 0x50;
 constexpr size_t kHandoverJae    = 0x51;  // 73 rel8          jae drop
+constexpr size_t kLookupMissAt   = 0x09;  // in the called lookup: 41 B9 00 01 00 00   mov r9d, 0x100
 
 // **A car loaded from a save.** `vehicle::Audio::LoadFromPSData` reads the saved station NAME and,
 // in a cold block reached through its `jne` at +0x110, resolves it and compares with 14 the same
@@ -175,7 +177,15 @@ constexpr uint8_t kCmpEax[] = {0x83, 0xF8};
 constexpr uint8_t kCmpEdi[] = {0x83, 0xFF};
 
 constexpr int kMaxVanilla = 15;    // the most vanilla stations any supported build has
-constexpr int kMaxStations = 127;  // both bounds are 8-bit immediates
+// Internal id 255 is the game's "no station": the resolver hands that id out for the game's "no station"
+// name, and the name readers answer enum 247 with that name's label. Enum 247 is left empty, and the
+// custom stations run on past it.
+constexpr int32_t kNoStationEnum = 247;
+
+// The ceiling is 500 station mods. The roster then ends below enum 528: enum 26, the first custom
+// one, plus 500, the shard slot and the empty enum 247.
+constexpr int kMaxStationMods = 500;
+constexpr int kMaxStations = 26 + kMaxStationMods + 1 + 1;
 
 // The selected build's vanilla station count. Before a build is selected, the lowest any supported
 // build has, which is every station the game is sure to have.
@@ -214,9 +224,14 @@ constexpr int32_t kFirstCustomEnum = 26;  // one past Kurtz
 void AssignEnums(size_t aCount)
 {
     g_enumOf.clear();
+    int32_t e = kFirstCustomEnum;
     for (size_t i = 0; i < aCount; ++i)
     {
-        g_enumOf.push_back(kFirstCustomEnum + static_cast<int32_t>(i));
+        if (e == kNoStationEnum)
+        {
+            ++e;
+        }
+        g_enumOf.push_back(e++);
     }
     g_enumEnd = aCount ? g_enumOf.back() + 1 : VanillaCount();
     g_slotOf.assign(static_cast<size_t>(g_enumEnd), -1);
@@ -466,9 +481,23 @@ void SyncStationFolder(const std::filesystem::path& aFolder, const std::filesyst
     aText = sync.text;
 }
 
+// AudioXL 0.11.1 and later play a 24-bit WAV. Each AudioXL release ships a version-marker script and keeps
+// the older ones, so the 0.11.1 marker is there on every later version too. The plugin sits at
+// red4ext/plugins/RadioXL, three folders below the game's root.
+bool AudioXLTakes24Bit()
+{
+    std::error_code ec;
+    const auto marker = PluginDirectory().parent_path().parent_path().parent_path() / "r6" / "scripts" / "AudioXL" /
+                        "AudioXL_Api0_11_1.reds";
+    return std::filesystem::exists(marker, ec);
+}
+
 void LoadManifests()
 {
     radioxl::presets::Load(PluginDirectory() / "presets", [](const std::string& aLine) { Log(aLine); });
+    const bool take24 = AudioXLTakes24Bit();
+    Log(take24 ? "AudioXL 0.11.1 or later: 24-bit WAV tracks are taken"
+               : "AudioXL older than 0.11.1, or not found: 24-bit WAV tracks are dropped");
     const auto root = PluginDirectory() / "stations";
     std::error_code ec;
     if (!std::filesystem::is_directory(root, ec))
@@ -537,7 +566,7 @@ void LoadManifests()
             const bool wav = lower.size() > 4 && lower.compare(lower.size() - 4, 4, ".wav") == 0;
             if (wav && std::filesystem::exists(path, ec))
             {
-                const std::string why = radioxl::WavRefusal(path);
+                const std::string why = radioxl::WavRefusal(path, take24);
                 if (!why.empty())
                 {
                     Log(station.source + ": '" + it->file + "' is a WAV AudioXL will not play (" + why +
@@ -837,6 +866,131 @@ bool BuildStepStub(uint8_t* aStub, uintptr_t aResume, uint32_t aEnums, uint32_t 
     return true;
 }
 
+// --- the bound detours -------------------------------------------------------------------------
+// Nine places compare a station index with the vanilla count as `cmp <operand>, imm8` and branch on
+// it with the next conditional jump. The imm8 is sign-extended, so no operand patch can hold more
+// than 127. Each site is replaced by a jump to a stub that makes the same compare against a 32-bit
+// immediate, runs the bytes that sat between the compare and the jump, takes the same jump to the
+// same target, and otherwise returns past the replaced range. No branch in a supported build lands
+// inside a replaced range; a new build is checked for that before its table is added (MAINTAINING.md).
+struct BoundSite
+{
+    const char* name;
+    uint8_t* at;                // the cmp
+    size_t cmpLen;              // the cmp's length, its imm8 the last byte
+    std::vector<uint8_t> keep;  // instructions between the cmp and the jump, which leave the flags alone
+    std::vector<uint8_t> jcc;   // the jump's opcode: one byte for rel8, two for rel32
+    int32_t bound;
+};
+
+size_t BoundLength(const BoundSite& aSite)
+{
+    return aSite.cmpLen + aSite.keep.size() + aSite.jcc.size() + (aSite.jcc.size() == 1 ? 1 : 4);
+}
+
+constexpr size_t kBoundStubSize = 32;  // per site; the largest stub is 21 bytes
+
+// Every bound site of the selected build. A site in a block that was not found is left out, and the
+// checks report the block itself.
+std::vector<BoundSite> BoundSites(uint8_t* aResolve, uint8_t* aIndexToName, uint8_t* aNameReader, uint8_t* aNameReader2,
+                                  uint8_t* aVehicleSet, uint8_t* aHandover, uint8_t* aReceiverOn, uint8_t* aLoadCold,
+                                  const radioxl::Build& aBuild, int32_t aTotal)
+{
+    const std::vector<uint8_t> none;
+    std::vector<BoundSite> sites = {
+        {"resolve", aResolve + kResolveCmpOpcode, 3, none, {0x72}, aTotal},                    // jb
+        {"indexToName", aIndexToName + kIndexCmpOpcode, 3, none, {0x0F, 0x87}, aTotal - 1},    // ja
+        {"nameReader", aNameReader + aBuild.nameCmp, 4, none, {0x77}, aTotal - 1},             // ja
+        {"nameReader2", aNameReader2 + aBuild.name2Cmp, 3, none, {0x77}, aTotal - 1},          // ja
+        {"vehicleSet", aVehicleSet + kVehicleCmpOpcode, 3, none, {0x72}, aTotal},              // jb
+        {"handover", aHandover + kHandoverCmp, 3, none, {0x73}, aTotal},                       // jae
+    };
+    if (aReceiverOn)
+    {
+        sites.push_back({"receiverOn", aReceiverOn + kOnCmpOpcode, 4, {0x4D, 0x8B, 0xC8}, {0x0F, 0x82}, aTotal});  // mov r9, r8; jb
+        sites.push_back({"receiverPick", aReceiverOn + aBuild.onPickCmp, 4, none, {0x0F, 0x83}, aTotal});          // jae
+    }
+    if (aLoadCold)
+    {
+        sites.push_back({"vehicleLoadCold", aLoadCold + kLoadColdCmp, 3, none, {0x0F, 0x83}, aTotal});  // jae
+    }
+    return sites;
+}
+
+// One site's stub, written at aStub (kBoundStubSize bytes). False when a displacement does not fit.
+//
+//   cmp  <operand>, imm32       the site's own compare, 83 widened to 81
+//   <keep>
+//   j<cc> target                rel32, the site's own condition and target
+//   jmp  resume                 the first byte past the replaced range
+bool BuildBoundStub(uint8_t* aStub, const BoundSite& aSite)
+{
+    const uint8_t* jcc = aSite.at + aSite.cmpLen + aSite.keep.size();
+    uintptr_t target = 0;
+    uint8_t condition = 0;
+    if (aSite.jcc.size() == 1)
+    {
+        target = reinterpret_cast<uintptr_t>(jcc + 2) + static_cast<int8_t>(jcc[1]);
+        condition = jcc[0] & 0x0F;
+    }
+    else
+    {
+        int32_t rel = 0;
+        std::memcpy(&rel, jcc + 2, sizeof(rel));
+        target = reinterpret_cast<uintptr_t>(jcc + 6) + rel;
+        condition = jcc[1] & 0x0F;
+    }
+
+    std::vector<uint8_t> code(aSite.at, aSite.at + aSite.cmpLen - 1);  // the compare without its imm8
+    const size_t opcode = (code[0] & 0xF0) == 0x40 ? 1 : 0;           // past a REX prefix
+    code[opcode] = 0x81;
+    const auto push32 = [&code](int32_t aValue)
+    {
+        const auto* p = reinterpret_cast<const uint8_t*>(&aValue);
+        code.insert(code.end(), p, p + sizeof(aValue));
+    };
+    push32(aSite.bound);
+    code.insert(code.end(), aSite.keep.begin(), aSite.keep.end());
+
+    const auto base = reinterpret_cast<uintptr_t>(aStub);
+    int32_t toTarget = 0, toResume = 0;
+    code.push_back(0x0F);
+    code.push_back(static_cast<uint8_t>(0x80 | condition));
+    if (!Rel32(base + code.size() + 4, target, toTarget))
+    {
+        return false;
+    }
+    push32(toTarget);
+    code.push_back(0xE9);
+    if (!Rel32(base + code.size() + 4, reinterpret_cast<uintptr_t>(aSite.at + BoundLength(aSite)), toResume))
+    {
+        return false;
+    }
+    push32(toResume);
+
+    if (code.size() > kBoundStubSize)
+    {
+        return false;
+    }
+    std::memcpy(aStub, code.data(), code.size());
+    std::memset(aStub + code.size(), 0xCC, kBoundStubSize - code.size());
+    return true;
+}
+
+// The bytes written over one site: a jump to its stub, then nops to the end of the replaced range.
+bool BoundDetour(const BoundSite& aSite, const uint8_t* aStub, std::vector<uint8_t>& aOut)
+{
+    int32_t rel = 0;
+    if (!Rel32(reinterpret_cast<uintptr_t>(aSite.at) + 5, reinterpret_cast<uintptr_t>(aStub), rel))
+    {
+        return false;
+    }
+    aOut.assign(BoundLength(aSite), 0x90);
+    aOut[0] = 0xE9;
+    std::memcpy(aOut.data() + 1, &rel, sizeof(rel));
+    return true;
+}
+
 // The target of a rel32 call or jump at aAt.
 uintptr_t Rel32Target(const uint8_t* aAt)
 {
@@ -1035,6 +1189,21 @@ std::vector<Failure> CheckRoster(const RosterFunctions& aFn, const radioxl::Buil
         check("vehicleLoadCold", cold, kLoadColdJae, kJaeRel32, sizeof(kJaeRel32), "jae");
         bound("vehicleLoadCold", cold, kLoadColdCmpImm, count);
     }
+
+    // What each bound detour moves into its stub: the bytes after the compare, up to and including
+    // the jump's opcode. The compares themselves are checked above.
+    for (const BoundSite& s : BoundSites(aFn.resolve, aFn.indexToName, aFn.nameReader, aFn.nameReader2, aFn.vehicleSet,
+                                         aFn.handover, aSites.receiverOn, aSites.vehicleLoadCold, aBuild, 0))
+    {
+        const std::string region = std::string(s.name) == "receiverPick" ? "receiverOn" : s.name;
+        std::vector<uint8_t> want = s.keep;
+        want.insert(want.end(), s.jcc.begin(), s.jcc.end());
+        if (std::memcmp(s.at + s.cmpLen, want.data(), want.size()) != 0)
+        {
+            failures.push_back({region, std::string(s.name) + " bound jump after the cmp: " +
+                                            radioxl::diag::Mismatch(s.at + s.cmpLen, want.data(), want.size())});
+        }
+    }
     return failures;
 }
 
@@ -1204,8 +1373,9 @@ void PatchRoster()
     const int dialCount = vanilla + static_cast<int>(g_stations.size());
     if (total > kMaxStations)
     {
-        Log("too many stations - the engine's bounds are 8-bit and custom stations start at enum 26, so " +
-            std::to_string(kMaxStations - kFirstCustomEnum) + " is the ceiling");
+        // The shard slot takes one of the custom slots, so station mods get one fewer.
+        Log("too many stations - " + std::to_string(g_stations.size() - 1) + " installed, and " +
+            std::to_string(kMaxStationMods) + " is the ceiling. Nothing patched");
         return;
     }
     void* fresh = AllocateNear(reinterpret_cast<uintptr_t>(resolve), total * sizeof(uint64_t));
@@ -1260,6 +1430,45 @@ void PatchRoster()
     detour[0] = 0xE9;
     std::memcpy(detour.data() + 1, &dispStub, sizeof(dispStub));
 
+    // The name lookup the traffic hand-over and a car's save load call starts its answer at 0x100, its
+    // "not found", and both callers drop an answer at or past the station total. Past enum 256 that
+    // answer is a station, so a roster that long makes "not found" 0xFFFFFFFF, which every total is below.
+    uint8_t* const lookup = handover + kHandoverCall + 5 + [&]() { int32_t d = 0; std::memcpy(&d, handover + kHandoverCall + 1, 4); return d; }();
+    const uint8_t kLookupMiss[] = {0x41, 0xB9, 0x00, 0x01, 0x00, 0x00};  // mov r9d, 0x100
+    const bool missPatch = total > 0x100;
+    if (missPatch && std::memcmp(lookup + kLookupMissAt, kLookupMiss, sizeof(kLookupMiss)) != 0)
+    {
+        Log("the name lookup's \"not found\" is not mov r9d, 0x100 - nothing patched");
+        return;
+    }
+
+    // The bound stubs, likewise built and made executable before any game byte is touched.
+    const std::vector<BoundSite> bounds = BoundSites(resolve, indexToName, nameReader, nameReader2, vehicleSet, handover,
+                                                     receiverOn, vehicleLoadCold, build, total);
+    const size_t boundsSize = bounds.size() * kBoundStubSize;
+    auto* boundStubs = static_cast<uint8_t*>(AllocateNear(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), boundsSize));
+    if (!boundStubs)
+    {
+        Log("could not allocate the bound stubs within rip-relative reach - nothing patched");
+        return;
+    }
+    std::vector<std::vector<uint8_t>> boundDetours(bounds.size());
+    for (size_t i = 0; i < bounds.size(); ++i)
+    {
+        uint8_t* const at = boundStubs + i * kBoundStubSize;
+        if (!BuildBoundStub(at, bounds[i]) || !BoundDetour(bounds[i], at, boundDetours[i]))
+        {
+            Log(std::string("the ") + bounds[i].name + " bound stub is out of reach of its site - nothing patched");
+            return;
+        }
+    }
+    if (!VirtualProtect(boundStubs, boundsSize, PAGE_EXECUTE_READ, &oldProtect))
+    {
+        Log("could not make the bound stubs executable - nothing patched");
+        return;
+    }
+    FlushInstructionCache(GetCurrentProcess(), boundStubs, boundsSize);
+
     auto* table = static_cast<uint64_t*>(fresh);
     std::memcpy(table, roster, vanilla * sizeof(uint64_t));
 
@@ -1276,6 +1485,11 @@ void PatchRoster()
     {
         table[e] = 0;
         names[e] = Fnv1a64("Gameplay-Devices-Radio-NoneStation");
+    }
+    if (kNoStationEnum < total)
+    {
+        table[kNoStationEnum] = 0;
+        names[kNoStationEnum] = Fnv1a64("Gameplay-Devices-Radio-NoneStation");
     }
     for (size_t i = 0; i < g_stations.size(); ++i)
     {
@@ -1302,9 +1516,6 @@ void PatchRoster()
         Log("a roster table is out of rip-relative reach of one of its readers - nothing patched");
         return;
     }
-    const uint8_t boundTotal = static_cast<uint8_t>(total);
-    const uint8_t boundLast = static_cast<uint8_t>(total - 1);
-
     // Erasing the modulo leaves r8d holding the index the caller passed, which is what the bounds
     // check below already expects.
     const std::vector<uint8_t> nops(build.nameDivTo - kNameDivFrom, 0x90);
@@ -1324,23 +1535,23 @@ void PatchRoster()
     const std::vector<uint8_t> nops2a(kName2Keep - kName2MovEax, 0x90);
     const std::vector<uint8_t> nops2b(build.name2DivTo - kName2DivFrom, 0x90);
 
-    const bool ok = WriteBytes(resolve + kResolveLeaDisp, &dispResolve, sizeof(dispResolve)) &&
-                    WriteBytes(nameReader2 + kName2MovEax, nops2a.data(), nops2a.size()) &&
-                    WriteBytes(nameReader2 + kName2DivFrom, nops2b.data(), nops2b.size()) &&
-                    WriteBytes(nameReader2 + build.name2Cmp + 2, &boundLast, 1) &&
-                    WriteBytes(nameReader2 + build.name2Mov + 4, &dispNames2, sizeof(dispNames2)) &&
-                    WriteBytes(indexToName + kIndexLeaDisp, &dispIndex, sizeof(dispIndex)) &&
-                    WriteBytes(nameReader + build.nameLea + 3, &dispNames, sizeof(dispNames)) &&
-                    WriteBytes(nameReader + kNameDivFrom, nops.data(), nops.size()) &&
-                    WriteBytes(resolve + kResolveCmpImm, &boundTotal, 1) &&
-                    WriteBytes(indexToName + kIndexCmpImm, &boundLast, 1) &&
-                    WriteBytes(nameReader + build.nameCmp + 3, &boundLast, 1) &&
-                    WriteBytes(vehicleSet + kVehicleCmpImm, &boundTotal, 1) &&
-                    WriteBytes(receiverOn + kOnCmpImm, &boundTotal, 1) &&
-                    WriteBytes(receiverOn + build.onPickCmp + 3, &boundTotal, 1) &&
-                    WriteBytes(handover + kHandoverCmpImm, &boundTotal, 1) &&
-                    WriteBytes(vehicleLoadCold + kLoadColdCmpImm, &boundTotal, 1) &&
-                    WriteBytes(vehicleSet + kVehicleStepFrom, detour.data(), detour.size());
+    bool ok = WriteBytes(resolve + kResolveLeaDisp, &dispResolve, sizeof(dispResolve)) &&
+              WriteBytes(nameReader2 + kName2MovEax, nops2a.data(), nops2a.size()) &&
+              WriteBytes(nameReader2 + kName2DivFrom, nops2b.data(), nops2b.size()) &&
+              WriteBytes(nameReader2 + build.name2Mov + 4, &dispNames2, sizeof(dispNames2)) &&
+              WriteBytes(indexToName + kIndexLeaDisp, &dispIndex, sizeof(dispIndex)) &&
+              WriteBytes(nameReader + build.nameLea + 3, &dispNames, sizeof(dispNames)) &&
+              WriteBytes(nameReader + kNameDivFrom, nops.data(), nops.size()) &&
+              WriteBytes(vehicleSet + kVehicleStepFrom, detour.data(), detour.size());
+    for (size_t i = 0; ok && i < bounds.size(); ++i)
+    {
+        ok = WriteBytes(bounds[i].at, boundDetours[i].data(), boundDetours[i].size());
+    }
+    if (ok && missPatch)
+    {
+        const uint32_t notFound = 0xFFFFFFFF;
+        ok = WriteBytes(lookup + kLookupMissAt + 2, &notFound, sizeof(notFound));
+    }
 
     if (!ok)
     {
@@ -1368,13 +1579,16 @@ void PatchRoster()
     {
         dial += (dial.empty() ? "" : " ") + std::to_string(station);
     }
+    std::string boundList;
+    for (const BoundSite& s : bounds)
+    {
+        boundList += (boundList.empty() ? "" : ", ") + std::string(s.name) + " " + Hex(reinterpret_cast<uintptr_t>(s.at)) +
+                     " < " + std::to_string(s.bound);
+    }
     Log("roster patched to " + std::to_string(total) + " stations at " +
         Hex(reinterpret_cast<uintptr_t>(table)) + ", vehicle next-station step detoured to " +
-        Hex(reinterpret_cast<uintptr_t>(stub)) + ", receiver turn-on bounds at " +
-        Hex(reinterpret_cast<uintptr_t>(receiverOn + kOnCmpImm)) + " and " +
-        Hex(reinterpret_cast<uintptr_t>(receiverOn + build.onPickCmp + 3)) + ", traffic hand-over bound at " +
-        Hex(reinterpret_cast<uintptr_t>(handover + kHandoverCmpImm)) + ", save load bound at " +
-        Hex(reinterpret_cast<uintptr_t>(vehicleLoadCold + kLoadColdCmpImm)) + ", dial order " + dial);
+        Hex(reinterpret_cast<uintptr_t>(stub)) + ", " + std::to_string(bounds.size()) + " bounds detoured to " +
+        Hex(reinterpret_cast<uintptr_t>(boundStubs)) + " (" + boundList + "), dial order " + dial);
 }
 
 // --- the script side of the manifest -----------------------------------------------------------
@@ -1404,6 +1618,55 @@ void OutString(RED4ext::CString* aOut, const std::string& aText)
     }
 }
 } // namespace
+
+// --- segment starts (Segments.hpp): Next takes the oldest into the current one the getters read ---
+
+void RadioXL_SegmentNext(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+{
+    ++aFrame->code;
+    const bool taken = radioxl::segments::Next();
+    if (aOut)
+    {
+        *aOut = taken;
+    }
+}
+
+void RadioXL_SegmentStation(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+{
+    ++aFrame->code;
+    if (aOut)
+    {
+        *aOut = RED4ext::CName(radioxl::segments::g_current.station);
+    }
+}
+
+void RadioXL_SegmentKind(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+{
+    ++aFrame->code;
+    if (aOut)
+    {
+        *aOut = radioxl::segments::g_current.kind;
+    }
+}
+
+void RadioXL_SegmentScene(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+{
+    ++aFrame->code;
+    const int32_t i = radioxl::segments::g_current.scene;
+    if (aOut)
+    {
+        *aOut = RED4ext::CString(i >= 0 ? radioxl::segments::kScenes[i].path : "");
+    }
+}
+
+void RadioXL_SegmentEntry(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+{
+    ++aFrame->code;
+    if (aOut)
+    {
+        *aOut = RED4ext::CName(radioxl::segments::g_current.entry);
+    }
+}
 
 void RadioXL_StationCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
 {
@@ -2075,6 +2338,11 @@ void RegisterNatives()
     };
 
     reg("RadioXL_StationCount", &RadioXL_StationCount, "Int32", 0);
+    reg("RadioXL_SegmentNext", &RadioXL_SegmentNext, "Bool", 0);
+    reg("RadioXL_SegmentStation", &RadioXL_SegmentStation, "CName", 0);
+    reg("RadioXL_SegmentKind", &RadioXL_SegmentKind, "Int32", 0);
+    reg("RadioXL_SegmentScene", &RadioXL_SegmentScene, "String", 0);
+    reg("RadioXL_SegmentEntry", &RadioXL_SegmentEntry, "CName", 0);
     reg("RadioXL_ShardSlot", &RadioXL_ShardSlot, "Int32", 0);
     reg("RadioXL_SlotEnum", &RadioXL_SlotEnum, "Int32", 1);
     reg("RadioXL_EnumSlot", &RadioXL_EnumSlot, "Int32", 1);
@@ -2263,7 +2531,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"RadioXL";
     aInfo->author = L"Spuddeh";
-    aInfo->version = RED4EXT_V1_SEMVER(0, 11, 0);
+    aInfo->version = RED4EXT_V1_SEMVER(1, 0, 0);
     aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_LATEST;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }
@@ -2285,6 +2553,8 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle,
         AddShardSlot();
         radioxl::text::g_log = &Log;
         radioxl::text::Hook(&ResolveByHash, aSdk, aHandle);
+        radioxl::segments::g_log = &Log;
+        radioxl::segments::Hook(&ResolveByHash, aSdk, aHandle);
         PatchRoster();
         if (g_patched)
         {

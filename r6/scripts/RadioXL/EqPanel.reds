@@ -9,7 +9,7 @@
 //              wires its controls. It is spawned inside the popup's root, so it opens and closes
 //              with it. Every control writes through RadioXLAPI, so a change is heard at once, and
 //              the panel redraws on RadioXL/EqChanged and on a station change.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -725,6 +725,8 @@ protected func OnClose() -> Void {
   if IsDefined(this.m_radioXLEq) { this.m_radioXLEq.Close(); }
   if IsDefined(this.m_radioXLBuilder) { this.m_radioXLBuilder.Shutdown(); }
   if IsDefined(this.m_radioXLLibrary) { this.m_radioXLLibrary.Close(); }
+  this.RadioXLTabsClose();
+  RadioXLPopupKeys.Closed();
   wrappedMethod();
 }
 

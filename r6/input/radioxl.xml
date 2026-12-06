@@ -1,0 +1,184 @@
+<?xml version="1.0"?>
+<!--
+  RadioXL key bindings, read by Input Loader. RCF requires Input Loader, and these keys are bound only
+  in RCF, so a game without RCF never needs this file; without Input Loader it is never read.
+
+  Each action, its mapping's overridableUI name and the RCF row key are the same string, RadioXL_<id>
+  (the bind ids in Controls.reds). RCF writes the player's key into the input system through that
+  name, so a mismatch leaves the key dead with nothing in any log. The name is global across every
+  installed mod, hence the prefix, and it is also where RCF stores the key: renaming it resets it.
+
+  RadioXL_Keys: the song and station keys, on foot and in vehicles. RadioXL_PopupKeys: the station
+  selection UI's own keys, in UINotifications, the context the popup's own actions live in.
+-->
+<bindings>
+  <!-- A key that does not exist, for a row that starts unbound. IK_None is not a button id: a mapping
+       naming it breaks the merged mappings for every mod. RCF replaces it once the player binds the row. -->
+  <buttonGroup id="IK_RadioXL_Unbound">
+    <timeWindow value="0.08f"/>
+  </buttonGroup>
+
+  <context name="RadioXL_Keys">
+    <action name="RadioXL_nextKey" map="RadioXL_nextKey_Map"/>
+    <action name="RadioXL_previousKey" map="RadioXL_previousKey_Map"/>
+    <action name="RadioXL_nextStationKey" map="RadioXL_nextStationKey_Map"/>
+    <action name="RadioXL_previousStationKey" map="RadioXL_previousStationKey_Map"/>
+    <action name="RadioXL_showPopupKey" map="RadioXL_showPopupKey_Map"/>
+    <action name="RadioXL_neverKey" map="RadioXL_neverKey_Map"/>
+    <action name="RadioXL_myStationKey" map="RadioXL_myStationKey_Map"/>
+    <action name="RadioXL_pocketNextKey" map="RadioXL_pocketNextKey_Map"/>
+    <action name="RadioXL_pocketPreviousKey" map="RadioXL_pocketPreviousKey_Map"/>
+    <action name="RadioXL_pocketNextStationKey" map="RadioXL_pocketNextStationKey_Map"/>
+    <action name="RadioXL_pocketPreviousStationKey" map="RadioXL_pocketPreviousStationKey_Map"/>
+    <action name="RadioXL_pocketShowPopupKey" map="RadioXL_pocketShowPopupKey_Map"/>
+    <action name="RadioXL_pocketNeverKey" map="RadioXL_pocketNeverKey_Map"/>
+    <action name="RadioXL_pocketMyStationKey" map="RadioXL_pocketMyStationKey_Map"/>
+  </context>
+
+  <context name="RadioXL_PopupKeys">
+    <action name="RadioXL_uiPreviousTabKey" map="RadioXL_uiPreviousTabKey_Map"/>
+    <action name="RadioXL_uiNextTabKey" map="RadioXL_uiNextTabKey_Map"/>
+    <action name="RadioXL_uiPreviousColumnKey" map="RadioXL_uiPreviousColumnKey_Map"/>
+    <action name="RadioXL_uiNextColumnKey" map="RadioXL_uiNextColumnKey_Map"/>
+    <action name="RadioXL_uiPlayKey" map="RadioXL_uiPlayKey_Map"/>
+    <action name="RadioXL_uiModeKey" map="RadioXL_uiModeKey_Map"/>
+    <action name="RadioXL_uiAddKey" map="RadioXL_uiAddKey_Map"/>
+    <action name="RadioXL_uiRenameKey" map="RadioXL_uiRenameKey_Map"/>
+    <action name="RadioXL_uiDeleteKey" map="RadioXL_uiDeleteKey_Map"/>
+    <action name="RadioXL_uiBackKey" map="RadioXL_uiBackKey_Map"/>
+  </context>
+
+  <context name="Exploration" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="Combat" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDriveBase" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="BaseVehicleDriverCombat" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDrive" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDriver" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehiclePassenger" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleCombat" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDriverCombat" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehiclePassengerCombat" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDriverCombatAim" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDriverCombatTPP" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDriverCombatMountedWeapons" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleDriveMountedWeapons" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleMountedWeaponsAutodrive" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleAutodrive" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleTankDrive" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="VehicleCinematicCamera" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="DelamainTaxi" append="true">
+    <include name="RadioXL_Keys"/>
+  </context>
+  <context name="UINotifications" append="true">
+    <include name="RadioXL_PopupKeys"/>
+  </context>
+
+  <mapping name="RadioXL_nextKey_Map" type="Button">
+    <button id="IK_F3" overridableUI="RadioXL_nextKey"/>
+  </mapping>
+  <mapping name="RadioXL_previousKey_Map" type="Button">
+    <button id="IK_F2" overridableUI="RadioXL_previousKey"/>
+  </mapping>
+  <mapping name="RadioXL_nextStationKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_nextStationKey"/>
+  </mapping>
+  <mapping name="RadioXL_previousStationKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_previousStationKey"/>
+  </mapping>
+  <mapping name="RadioXL_showPopupKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_showPopupKey"/>
+  </mapping>
+  <mapping name="RadioXL_neverKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_neverKey"/>
+  </mapping>
+  <mapping name="RadioXL_myStationKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_myStationKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketNextKey_Map" type="Button">
+    <button id="IK_F3" overridableUI="RadioXL_pocketNextKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketPreviousKey_Map" type="Button">
+    <button id="IK_F2" overridableUI="RadioXL_pocketPreviousKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketNextStationKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketNextStationKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketPreviousStationKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketPreviousStationKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketShowPopupKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketShowPopupKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketNeverKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketNeverKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketMyStationKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketMyStationKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiPreviousTabKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiPreviousTabKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiNextTabKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiNextTabKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiPreviousColumnKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiPreviousColumnKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiNextColumnKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiNextColumnKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiPlayKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiPlayKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiModeKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiModeKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiAddKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiAddKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiRenameKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiRenameKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiDeleteKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiDeleteKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiBackKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiBackKey"/>
+  </mapping>
+</bindings>

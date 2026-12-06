@@ -527,6 +527,10 @@
 .open-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; color: var(--neutral); }
 .open-notes { margin: 10px 0 0; padding-left: 18px; color: var(--neutral); font-size: var(--font-readable-xsmall); opacity: 0.8; }
 .open-notes li + li { margin-top: 3px; }
+.open-choices { margin-top: 10px; color: var(--neutral); }
+.open-choices ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.open-choices li { display: flex; align-items: center; gap: 8px; }
+.open-choice-done { font-size: var(--font-readable-xsmall); opacity: 0.8; }
 .track-file.missing { color: var(--red); opacity: 1; }
 .track-wav { grid-column: 1 / -1; font-size: var(--font-readable-xsmall); color: var(--red); line-height: 1.35; }
 

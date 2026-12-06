@@ -9,7 +9,7 @@
 // station's emitter and on each receiver's: `radio_broadcast_channel` (the mono send, world
 // devices), `_right` and `_left` (the stereo send, the Radioport and cars). The engine derives them
 // from the station's internal id as id, id + 50 and id + 220, and the game's own sources fill 222 of
-// the first 256 channels. Broadcast.hpp widens the broadcaster to 1024 channels; this gives each
+// the first 256 channels. Broadcast.hpp widens the broadcaster to 2048 channels; this gives each
 // custom station three channels from 256 up, where nothing else broadcasts, and the five places that
 // set a station's channels read them from `g_table` instead of the formula. Every other id keeps the
 // formula's values in the table, so nothing changes for the game's own stations.
@@ -41,9 +41,10 @@ enum Kind : int
 
 constexpr int kOffset[3] = {0, 0x32, 0xdc};
 constexpr int kFirstWide = 256;  // the first channel past the game's own
+constexpr int kIds = 1024;       // internal ids the table covers, past the roster's ceiling
 
 // The channel each internal id plays on, per kind. Read by the stubs, written only here.
-alignas(64) inline int32_t g_table[3][256];
+alignas(64) inline int32_t g_table[3][kIds];
 
 inline std::vector<int> g_ids;  // each custom station's internal id, in roster order
 inline int g_assigned = 0;      // custom stations with channels of their own
@@ -76,7 +77,7 @@ inline void Init(const std::vector<int>& aIds, int aChannels, std::function<void
     g_ids = aIds;
     for (int k = 0; k < 3; ++k)
     {
-        for (int id = 0; id < 256; ++id)
+        for (int id = 0; id < kIds; ++id)
         {
             g_table[k][id] = id + kOffset[k];
         }
@@ -85,7 +86,7 @@ inline void Init(const std::vector<int>& aIds, int aChannels, std::function<void
     int channel = kFirstWide;
     for (const int id : g_ids)
     {
-        if (id > 255 || channel + 3 > aChannels)
+        if (id >= kIds || channel + 3 > aChannels)
         {
             break;
         }
@@ -150,7 +151,7 @@ constexpr size_t kStubSize = 48;
 //   pushfq
 //   push rax
 //   mov  eax, <id>              44 89 F0 (r14d) | 44 89 F8 (r15d) | 89 E8 (ebp)
-//   cmp  eax, 255
+//   cmp  eax, kIds - 1
 //   ja   formula
 //   push rcx
 //   mov  rcx, &g_table[kind]
@@ -181,7 +182,10 @@ inline size_t BuildStub(uint8_t* aOut, const Site& aSite)
     {
         *p++ = 0x89; *p++ = 0xE8;
     }
-    *p++ = 0x3D; *p++ = 0xFF; *p++ = 0x00; *p++ = 0x00; *p++ = 0x00;
+    *p++ = 0x3D;
+    const int32_t lastId = kIds - 1;
+    std::memcpy(p, &lastId, sizeof(lastId));
+    p += sizeof(lastId);
     *p++ = 0x77; *p++ = 0x11;  // over the 17 bytes of the lookup
     *p++ = 0x51;
     *p++ = 0x48; *p++ = 0xB9;

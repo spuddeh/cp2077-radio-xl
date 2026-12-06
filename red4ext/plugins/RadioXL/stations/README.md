@@ -119,11 +119,11 @@ their own stations.
 ## The audio
 
 Put the files in the station's folder. AudioXL plays them, so it's required for any station with files. Songs can be
-**MP3, OGG, FLAC, or WAV as 16-bit PCM**.
+**MP3, OGG, FLAC, or WAV as 16-bit PCM**. With AudioXL 0.11.1 or later, a 24-bit PCM WAV plays too.
 
-Any other WAV is left out at load, and RadioXL's log names it and says why. That covers 24-bit (it plays silence),
-32-bit float, a WAV with format tag 65534 (ffmpeg writes those above 48 kHz), one with a chunk before `fmt` or an
-odd-sized chunk before `data`, and one over 500 MB. The station builder converts a WAV to 16-bit for you.
+Any other WAV is left out at load, and RadioXL's log names it and says why. That covers 24-bit with an older AudioXL
+(it plays silence there), 32-bit float, a WAV with format tag 65534 (ffmpeg writes those for 24-bit and above
+48 kHz), one with a chunk before `fmt` or an odd-sized chunk before `data`, and one over 500 MB. The station builder converts a WAV to 16-bit for you.
 
 RadioXL reads each song's length from the file itself. A file whose length can't be read is left out, and the log
 names it. A station with nothing left to play is skipped.

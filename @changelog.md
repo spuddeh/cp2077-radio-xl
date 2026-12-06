@@ -1,5 +1,175 @@
 # Changelog - RadioXL
 
+## [1.0.0] - 2026-12-06
+
+### Changed
+- The custom station ceiling is 500 station mods, was 100 (dev #15, dev #33). Past internal id 255 (dev #33): enum 247
+  (internal id 255, the game's "no station") is left empty and custom stations run on past it (`kNoStationEnum`,
+  `AssignEnums`); the name lookup the traffic hand-over and a car's save load call answers "not found" with 0xFFFFFFFF
+  instead of 0x100 once the roster passes 256 (`kLookupMissAt`, byte-checked), so a miss is never read as a station;
+  `channels::g_table` covers 1024 internal ids and its stubs read it for all of them; the broadcaster is 2048 channels
+  (`kNewTable` computed from it); the station-array sanity bounds in `Schedule.hpp` and `Clock.hpp` are 1024. Audit: all
+  ten callers of `TryGetRadioStationChannel` read the id as 32 bits. Measured in Testing with 380 and 495 tone stations:
+  the Radioport, a world radio and a car play a station at internal id 416, the car steps across enum 247 and a save
+  on it reloads on it; at 500 station mods the roster is 528 entries and Tool FM at enum 525 plays; 501 are refused.
+  Not exercised: taking over a traffic car on a station past 255.
+- The station count's bounds (dev #15): the nine vanilla-count bounds
+  (`cmp <operand>, imm8` and the jump after it) are detoured to stubs comparing against a 32-bit bound
+  (`BoundSites`, `BuildBoundStub`, `BoundDetour` in `Main.cpp`) instead of having their imm8 rewritten,
+  which sign-extends and so held 127 at most. The roster ends below enum 247 (internal id 255, the
+  game's "no station"). `CheckRoster` also verifies each site's jump bytes. Startup.hpp accepts the
+  detour's jump at the empty case, which is the pick's bound compare.
+- Plugin SEMVER 1.0.0, so this build's symbols sit in `symbols/1.0.0/`, apart from the shipped 0.11.0.
+
+### Added
+- Stream song titles (dev #17): `RadioXLStreamTitles` (`StreamTitles.reds`) reads AudioXL's `StreamTitle` (ICY
+  metadata, through `RadioXLAudio.StreamTitle`) every 4 s while a stream station plays and, when it changes, sets it
+  as the text of the stream track's key with `RadioXL_SetText`, then raises the song popup as for any song change
+  (`RadioXLPopup.Announce`: the same `VehicleRadioSongChanged`, under the same switches, not counted as a song); with none, the manifest's own title (or a space) is
+  put back. Polled on a `DelayCallback`, never `onUpdate`. `StreamTitle` has been in AudioXL since September 2026,
+  before the 0.6.0 floor. The poll starts at each loaded game's `Session/Ready`, past the
+  main menu's, with a generation that retires the last session's chain. Seen in game: the poll runs and puts the
+  manifest's title back. No stream title arrives, because AudioXL sends no `Icy-MetaData: 1` request header and
+  an Icecast server sends `icy-metaint` only when asked. The player docs still say a stream shows the station's name.
+- Station selection UI keys (dev #36): ten RCF key rows (`RadioXLBindSet.Popup`, `RadioXLAction.UiPreviousTab` ...
+  `UiBack`), unbound by default, in a "Station selection UI keys" group of the Controls tab. A bound key fires its own
+  input action, which `RadioXLKeyCommand` / `RadioXLDispatch` send as the game action it stands for, with the
+  action's own press or release, in the order the `OnAction` wrap takes them. `RadioXLBuilder.Act` and `RadioXLRing`
+  gained named forms (`ActNamed`, `RadioXLRingNamed`). The game's own keys keep working. A hint whose game action has
+  a bound row names that row's action instead (`RadioXLPopupKeys.ShowKeys`), so the game draws the bound key.
+  Keyboard only; a pad keeps the game's buttons. Seen in Testing through engine input: N bound to Rename opens the
+  rename window with the name selected, as T does, and the hint reads N.
+- Every RadioXL key is a real input action (`r6/input/radioxl.xml`, read by Input Loader, which RCF requires): one
+  action and one mapping per bind, each named `RadioXL_<id>`, which is also the RCF row (now a `Keybind` row, which
+  RCF pushes to its input plugin, instead of a local-only `ModifierKeybind`) and the mapping's `overridableUI`.
+  `RadioXL_Keys` (song and station keys) is included in the on-foot and vehicle contexts, `RadioXL_PopupKeys` in
+  `UINotifications`, where the popup's own actions are. An unbound row's mapping names `IK_RadioXL_Unbound`, a
+  `buttonGroup` of the file's own: `IK_None` is not a button id, and a mapping naming it broke the merged mappings
+  for every mod (game keybind rows showed invalid input, hints went missing). `RadioXLInput` hears the actions
+  through a listener added in a `PlayerPuppet.OnGameAttached` wrap; Codeware's `Input/Key` now only tracks held
+  modifiers, and matches keys itself when RCF is not installed. The bind ids gained the `RadioXL_` prefix, since
+  an `overridableUI` name is global, so a song key a player rebound returns to its default. Seen in Testing: F3
+  through engine input steps the song.
+- Hidden stations (dev #29). A "Hide this station" row per station in the Stations tab (key `hide:<station>`,
+  `RadioXLControls.m_hidden`), and `RadioXLAPI.IsStationHidden` / `SetStationHidden` with
+  `RadioXL/StationHiddenChanged`. A hidden station: leaves `VehiclesManagerDataHelper.GetRadioStations`'s list
+  (`Dial.reds`); is stepped over by `GetNextStationTo`, `GetPreviousStationTo` and `GetNextStationPocketRadio`,
+  bounded by the dial size; is never `GetRandomStation`'s result (drawn again up to 8 times, then the next visible
+  station) nor a traffic candidate; is taken off traffic car lists and put back when shown (`RadioXLTrafficList.removed`);
+  is left playing where it was chosen on purpose: a quest's `VehicleRadioEvent` that sets a station (one that did not
+  come through `QuickSlotsManager.SendRadioEvent`, the player's path) is kept on the player's radios until they change
+  station (`RadioXLChosen`); a world radio a quest set (`QuestSetChannel`, `QuestDefaultStation`, flag
+  `m_radioXLChosen`, cleared by its own next and previous, not kept in saves) or a radio or jukebox on the fixed station
+  its setup names (`randomizeStartingStation` false) is left alone. Seen in Testing from CET with the same events a
+  quest sends: the Radioport and a world radio kept a hidden Pop; the popup's own path moved on; a jukebox set fixed
+  on Jazz kept it, a random one moved off. The rule otherwise
+  is replaced by the next visible station when a world radio (`RadioControllerPS.GetActiveRadioStation`) or jukebox
+  (`JukeboxControllerPS.GetRadioStationEventName`) reads it; a lift's speaker is left alone, since it plays its
+  building's music rather than a radio the player tunes (the user's call); and a receiver that tunes to one (the car's own station
+  keys through the plugin's detour, a save, a quest) is stepped on by `RadioXLHidden.LeaveIfHidden` from
+  `RadioXLEvents.Observe`. Hiding the station that is playing steps the radio on. The shard station cannot be hidden.
+  Its songs leave every shard (`RadioXLShards.Playable`, rewritten by `HiddenChanged` when the switch changes), and
+  it leaves the Library's and the shard builder's station lists; `RadioXLAPI.Stations()` still lists it.
+  `Hidden.reds`. Compiles in both configs; not yet seen in game.
+- `RadioXL/TrafficChanged` (`RadioXLTrafficChangedEvent`: `Mode()`, `Lists()`, and `RadioXLEvents.OnTrafficChanged`
+  for CET), dispatched at the end of every `RadioXLTraffic.Apply`: at load and on each traffic setting change
+  (dev #39, asked for by the author of a station filter mod). API version 4; marker `RadioXL.Api1_0`
+  (`Api1_0.reds`); `docs/script-api.md` lists the event and the version. `RadioXL/TrafficChanged` and
+  `RadioXL/StationHiddenChanged` are registered with the callback system in `RadioXLEvents`.
+- Mute switch "Someone is speaking near a world radio" (`muteWorldVoices`, `RadioXLMix.WorldVoices`, mix switch 7,
+  `Mix.hpp` `kWorldVoices`; dev #12): flattens four dialogue side-chain curves on `Music_Diagetic_RTPC` (1151059771),
+  the parent of world, shop and traffic radios: `rms_loudness_VO_Dialog_Important` and `rms_loudness_VO_Gameplay` on
+  volume, and meter 2757160472 on low-pass and high-pass; and `vo_dialog_active` on the eleven radio sounds and
+  mixers under radio mixer 924789914 that carry it (16 curves in radio.bnk, 2 to 4.5 dB each plus a filter). The
+  probe showed Johnny's H10 scene set `vo_dialog_active` 1 and no state or `mix_LOWER_broadcasts`.
+- `RadioXL/SegmentStarted` (`RadioXLSegmentStartedEvent`: `Station()`, `Kind()`, `Scene()`, `Entry()`, and
+  `RadioXLEvents.OnSegmentStarted` for CET) for every DJ line, news bulletin, ad and ident that starts, on any
+  station (dev #21). `plugin/src/Segments.hpp` hooks `RadioStation::DoPlayAnnouncement` and `PlayBlip` and queues
+  each start; `Segments.reds` (`RadioXLSegments`) drains the queue four times a second. The kind comes from the
+  35 announcement scenes `radio_content.questphase` uses, hashed at load; in Stanley's `radio_00_news` the entry
+  decides (`in_time_*` and `in_fluff_*` are DJ talk, the rest news). Part of API version 4. `PlayBlip` runs on every frame of an
+  ident, so an ident is reported only when it picks one (`+0x178` empty before the call, set after), with the
+  ident's track event as `Entry()`. Seen in game: Stanley's `in_time_01_morning` on radio_station_05_pop and Maximum
+  Mike on an unheard Morro Rock as `Dj`, one event per PHONKWAVE RADIO ident, and `wns_news_02_radio` on radio_station_05_pop as `News`.
+
+### Changed
+- `kMaxTracks` (`Schedule.hpp`), the bound a track-list read believes, is 16384 to match AudioXL 0.11.1's registry,
+  since the shard slot lists every installed song (dev #32). Measured on AudioXL 0.11.2: 5283 rows registered, the
+  5000th row of a test pack heard playing; the old registry refused the 4097th row. `docs/audio-path.md` says so. Gain
+  above 1 on a 24-bit row behaves as on a 16-bit one: two gain-3.0 stations recorded with equal loudness and no wrap.
+- A 24-bit PCM WAV is taken as a station track when AudioXL 0.11.1 or later is installed (dev #32): the plugin
+  looks for AudioXL's `r6/scripts/AudioXL/AudioXL_Api0_11_1.reds` marker (`AudioXLTakes24Bit`, `Main.cpp`), which every
+  later AudioXL keeps, and passes it to `WavRefusal`; with an older AudioXL a 24-bit file is dropped as before, its log
+  line saying it needs 0.11.1. A WAVE_FORMAT_EXTENSIBLE header is still refused, as AudioXL refuses it. Heard in
+  Testing on AudioXL 0.11.2: the same clip as 16-bit and 24-bit from an AudioXL manifest, then a 24-bit station on the
+  Radioport, a world radio and a car, all normal, and resuming from the station clock on a 24-bit row.
+- Stream warnings (`Warnings.reds`) are for setup problems only: streams off in AudioXL.ini, or a host not
+  allowed. A stream that does not connect is no longer warned about (`warnStreamFailed` removed), since AudioXL gives
+  no reason and a station that is down looks the same. Hidden stations are skipped. New switch `streamWarnings`
+  ("Warn about stream setup problems", Stations tab, default On). A per-stream failure reason and the ICY request
+  header were asked of DigitalVixen for AudioXL.
+- The traffic setting's tooltip, the docs page and the Nexus description say that the game does not play a passing
+  car's radio and that Audible Traffic Radios makes it heard; Known Limits says the same.
+- The Mute tab's "Mute the radio when..." switches sit in three RCF groups on the one page (`grpMuteSwitchedOff`,
+  `grpMuteSound`, `grpMuteScreens`), each with a line saying which radios it reaches (`labMuteRadioport`,
+  `labMuteSound`, `labMuteBoth`). The intro is two lines; `labMuteWhen3` is gone. No setting key changed. RCF's
+  big menu gives every Section its own page in the left column, so these are `Group` rows. Looked at in game.
+  The docs page and the Nexus description list them the same way.
+
+### Fixed
+- A world radio moved off a hidden station does what the radio's own next-station does (dev #29): the
+  `GetActiveRadioStation` wrap also sets `m_activeChannelName`, and while the radio is on sends it `QuestSetChannel`,
+  so it plays the new station and redraws its screen. It only changed the station number, so the radio kept playing
+  the hidden one and its screen showed the old name with the new icon. `RadioXLWorldRadios` remembers each radio
+  whose station was read, and hiding a station reads them all, so one playing it moves at once. Seen and heard in
+  Testing at the Badlands world radio: Yumi Co. Radio hidden moved it to Pop, Pop hidden moved it to Impulse FM at
+  once, sound and screen both. A jukebox the same way: the `GetRadioStationEventName` wrap sends it `NextStation`
+  while it plays. Radios and jukeboxes are kept from their `GameAttached`. Seen in Testing at the Kabuki jukebox:
+  hiding chantest_o moved it to chantest_p, and AudioXL reported chantest_p playing and chantest_o stopped. The
+  jukebox screen's station list and song are fixed artwork, so they never follow the station.
+- The shard builder's rename window selects the shard's name on its first open in a session too
+  (`OpenRename`): it selects before the field takes focus, so the field selects once it has measured the name. A
+  selection made while it still measured had no width and showed nothing. Seen in Testing with N and with T.
+- Stations are also registered through an AudioXL patcher (`RadioXLStationPatcher` in `Audio.reds`, registered from
+  `RadioXLService.OnLoad`), as a second path beside RadioXL's own `Resource/Load` listener (dev #4). A mod that loads
+  `cooked_metadata.audio_metadata` from its `OnLoad` could finish the load before RadioXL listened, and the stations
+  were then silently absent. `Register` runs once, so whichever path comes first writes them; the patcher path logs
+  `stations: registered through AudioXL's patcher`, which on Testing's normal load is the path that wins (AudioXL's
+  callback for the same load runs first); custom stations play either way. `AudioXLPatcher` has been in AudioXL since its first release, so
+  the 0.6.0 floor holds. Seen in game on a normal load; the early-loader case is not yet tried.
+- `RadioXLTraffic` decides whether a car list is a shared one once, in `Capture`, from the list as cooked
+  (`RadioXLTrafficList.shared`), instead of from the live list on every `Apply` (dev #38). Another mod taking a
+  vanilla station off a shared list made it read as themed, and the next traffic setting change dropped the
+  custom stations from it. Compiles; not yet seen in game.
+- The tab header (`Switcher.reds`) comes and goes with the popup's title bar. On open it is hidden on the first frame
+  and fades in over 0.2 s from 0.05 s; on close (`RadioXLTabsClose`, from the `OnClose` wrap) it slides down 100
+  while it fades out, on the title bar's timings. The popup's own animations do not reach it. Recorded at 60 fps
+  in Testing: it no longer shows before the tint on open, and leaves with the title bar on close.
+- The popup mute switch (`mutePopups`, label "A wheel, popup or quickhack screen is open") also lifts the quickhack
+  screen's mutes (dev #34). `global_menu_hacking_open` in `sfx_container.bnk` mutes the radio's two buses with
+  actions 46978347 (`Music_Diagetic`) and 52773392 (`Music_Radio_Car_Player_DVR`), type 0x0602, as
+  `global_menu_radial_open` does with its own two; both are now in `kPopupMutes` (`Mix.hpp`). Read with
+  `tools/bank-events.py`. In Testing the plugin found both actions and rewrote them with the switch off and on;
+  that a quickhack scan posts the event is not yet seen or heard in game.
+- The station selection UI closes with the game's own `fadeOut` again (dev #37, Nexus bug 1179092). The shard
+  builder and its rename and delete windows were moved to index 0 of the popup's root at spawn, and the
+  popup's `.inkanim` targets widgets by child-index path from that root, so `fadeOut` found nothing, ended
+  at once and the popup closed in one frame with its tint. `Builder.Raise` now keeps the three at the end of
+  the root and brings each to the front only while it shows (`Open`/`Close`/`Shutdown`, the rename and delete
+  windows' open and close); the popup cannot close then, since the builder takes every action.
+
+### Tools
+- `tools/bank-events.py`: a Wwise event's actions from a bank, each with its type and target (#34).
+- `tools/bound-sites.py`: the nine bound sites of an exe and every branch into a replaced range.
+- `tools/channel-test.py`: station names past Z (AA, AB, ...), `--seconds` for short files, `report --count`.
+
+### Tested
+- Testing, game 2.5, 136 custom stations (162 roster slots): every byte check passed and all nine
+  bounds detoured; stations at enum 128 and 159 report songs; the Radioport tuned to and sounded a
+  station at enum 134; a car set to enum 157, stepped next from the shard slot (enum 161) to the first
+  station on the dial, switched off and on at enum 158, and loaded from a save on enum 158. The traffic
+  hand-over and world radios were not exercised.
+
 ## [0.11.0] - 2026-11-22
 
 ### Added

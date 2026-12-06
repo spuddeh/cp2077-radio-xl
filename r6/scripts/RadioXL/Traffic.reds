@@ -3,7 +3,7 @@
 // Author: Spuddeh
 // Description: Puts custom stations among the random picks: traffic car radios and world radios
 //              set to start on a random station.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // ======================================================================================
 //
 // A traffic car picks its station from its own vehicle metadata's `matchingStartupRadioStations`
@@ -32,6 +32,11 @@ public enum RadioXLTrafficMode {
 
 public class RadioXLTrafficList {
   public let vehicle: ref<audioVehicleMetadata>;
+  // Whether the list is one of the shared ones, decided from the list as the game cooked it, so a
+  // vanilla station another mod later takes off it does not make it themed.
+  public let shared: Bool;
+  // Vanilla stations RadioXL took off this list because they are hidden, put back when shown again.
+  public let removed: array<CName>;
 }
 
 public class RadioXLTraffic extends ScriptableService {
@@ -71,6 +76,7 @@ public class RadioXLTraffic extends ScriptableService {
       if IsDefined(vehicle) && vehicle.hasRadioReceiver && this.Takes(vehicle.matchingStartupRadioStations) {
         let list = new RadioXLTrafficList();
         list.vehicle = vehicle;
+        list.shared = RadioXLTraffic.HoldsAll(vehicle.matchingStartupRadioStations, RadioXLTraffic.SharedStations());
         ArrayPush(this.m_lists, list);
       }
     }
@@ -85,13 +91,23 @@ public class RadioXLTraffic extends ScriptableService {
     this.Apply();
   }
 
-  // The custom stations a random pick may land on, as slots.
+  // The custom stations a random pick may land on, as slots: none that are hidden.
   public func Candidates() -> array<Int32> {
-    let slots: array<Int32> = this.m_files;
+    let slots: array<Int32>;
+    for slot in this.m_files {
+      if !RadioXLHidden.IsHiddenName(RadioXL_StationName(slot)) { ArrayPush(slots, slot); }
+    }
     if this.m_allowStreams {
-      for slot in this.m_streams { ArrayPush(slots, slot); }
+      for slot in this.m_streams {
+        if !RadioXLHidden.IsHiddenName(RadioXL_StationName(slot)) { ArrayPush(slots, slot); }
+      }
     }
     return slots;
+  }
+
+  // The hidden stations changed.
+  public func Refresh() -> Void {
+    if ArraySize(this.m_lists) > 0 { this.Apply(); }
   }
 
   public func WorldRadios() -> Bool {
@@ -128,15 +144,28 @@ public class RadioXLTraffic extends ScriptableService {
       for slot in this.Candidates() { ArrayPush(added, RadioXL_StationName(slot)); }
     }
     let ours: array<CName> = RadioXLTraffic.Ours();
-    let shared: array<CName> = RadioXLTraffic.SharedStations();
     let changed: Int32 = 0;
     for list in this.m_lists {
       let stations: array<CName>;
       for name in list.vehicle.matchingStartupRadioStations {
-        if !ArrayContains(ours, name) { ArrayPush(stations, name); }
+        if ArrayContains(ours, name) {
+          // RadioXL's own stations are put back below, as the setting wants them.
+        } else if RadioXLHidden.IsHiddenName(name) {
+          if !ArrayContains(list.removed, name) { ArrayPush(list.removed, name); }
+        } else {
+          ArrayPush(stations, name);
+        }
       }
-      let isShared: Bool = RadioXLTraffic.HoldsAll(stations, shared);
-      if ArraySize(added) > 0 && (isShared || Equals(this.m_mode, RadioXLTrafficMode.All)) {
+      let back: array<CName>;
+      for name in list.removed {
+        if RadioXLHidden.IsHiddenName(name) {
+          ArrayPush(back, name);
+        } else if !ArrayContains(stations, name) {
+          ArrayPush(stations, name);
+        }
+      }
+      list.removed = back;
+      if ArraySize(added) > 0 && (list.shared || Equals(this.m_mode, RadioXLTrafficMode.All)) {
         for name in added {
           if !ArrayContains(stations, name) { ArrayPush(stations, name); }
         }
@@ -145,20 +174,36 @@ public class RadioXLTraffic extends ScriptableService {
       list.vehicle.matchingStartupRadioStations = stations;
     }
     RadioXLLog(s"traffic: \(ArraySize(added)) custom station(s) on \(changed) of \(ArraySize(this.m_lists)) vehicle list(s), mode \(EnumInt(this.m_mode)), streams \(this.m_allowStreams)");
+    RadioXLEvents.TrafficChanged(this.m_mode, changed);
   }
 }
 
 // Vanilla draws evenly from its stations, less Samizdat. Each custom station is one more equal
 // share of the draw.
+// A hidden station is drawn again, a few times, then replaced by the next station along the dial.
 @wrapMethod(RadioStationDataProvider)
 public final static func GetRandomStation() -> ERadioStationList {
   let random = RadioXLTraffic.Get();
-  if !IsDefined(random) || !random.WorldRadios() { return wrappedMethod(); }
-  let slots: array<Int32> = random.Candidates();
-  let vanilla: Int32 = RadioXLDial.VanillaCount() - 1;
-  let pick: Int32 = RandRange(0, vanilla + ArraySize(slots));
-  if pick < vanilla { return wrappedMethod(); }
-  let station: ERadioStationList = IntEnum<ERadioStationList>(RadioXL_SlotEnum(slots[pick - vanilla]));
-  RadioXLLog(s"world radio: random start on \(RadioXL_StationName(slots[pick - vanilla]))");
-  return station;
+  let tries: Int32 = 0;
+  while tries < 8 {
+    let station: ERadioStationList;
+    if !IsDefined(random) || !random.WorldRadios() {
+      station = wrappedMethod();
+    } else {
+      let slots: array<Int32> = random.Candidates();
+      let vanilla: Int32 = RadioXLDial.VanillaCount() - 1;
+      let pick: Int32 = RandRange(0, vanilla + ArraySize(slots));
+      if pick < vanilla {
+        station = wrappedMethod();
+      } else {
+        station = IntEnum<ERadioStationList>(RadioXL_SlotEnum(slots[pick - vanilla]));
+        RadioXLLog(s"world radio: random start on \(RadioXL_StationName(slots[pick - vanilla]))");
+      }
+    }
+    if !RadioXLHidden.IsHidden(EnumInt(station)) || tries == 7 {
+      return IntEnum<ERadioStationList>(RadioXLHidden.Visible(EnumInt(station), true));
+    }
+    tries += 1;
+  }
+  return wrappedMethod();
 }

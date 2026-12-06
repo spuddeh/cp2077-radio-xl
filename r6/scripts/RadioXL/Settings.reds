@@ -20,7 +20,7 @@
 //
 //              THE KEY ROWS ARE LOCAL-ONLY. RCF stores the key and never pushes it to its input
 //              plugin, because this mod matches the key itself on Codeware's Input/Key event.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: Redscript Configuration Framework by DigitalVixen.
 // ======================================================================================
 //
@@ -50,7 +50,8 @@ public enum RadioXLMix {
   Megabuilding = 3,
   Menus = 4,
   PauseMenu = 5,
-  Popups = 6
+  Popups = 6,
+  WorldVoices = 7
 }
 
 @wrapMethod(MenuScenario_PauseMenu)
@@ -87,6 +88,7 @@ public class RadioXLConfig extends ScriptableSystem {
   public let muteMenus: Bool = true;
   public let mutePauseMenu: Bool = true;
   public let mutePopups: Bool = true;
+  public let muteWorldVoices: Bool = true;
   // dB above the game's own level on the car radio and the Radioport, 0 to RadioXL_MaxBoost().
   public let boostDb: Int32 = 0;
   // Processing: 0 off, 1 Broadcast (every stage), 2 custom (each stage's own switch).
@@ -103,6 +105,7 @@ public class RadioXLConfig extends ScriptableSystem {
     RadioXL_SetMixSwitch(4, this.muteMenus);
     RadioXL_SetMixSwitch(5, this.mutePauseMenu);
     RadioXL_SetMixSwitch(6, this.mutePopups);
+    RadioXL_SetMixSwitch(7, this.muteWorldVoices);
     RadioXL_SetMixBoost(Cast<Float>(this.boostDb));
     RadioXLEqualiser.Apply();
   }
@@ -111,6 +114,8 @@ public class RadioXLConfig extends ScriptableSystem {
   public let trafficStations: Int32 = 0;
   public let randomWorldRadios: Bool = true;
   public let randomStreams: Bool = false;
+  // A red alert when a stream station cannot play because of how AudioXL.ini is set up.
+  public let streamWarnings: Bool = true;
   // Impulse's single long DJ set is left out of All songs unless this is on.
   public let impulseInAllSongs: Bool = false;
 
@@ -137,6 +142,7 @@ public class RadioXLConfig extends ScriptableSystem {
       case RadioXLMix.Menus: return this.muteMenus;
       case RadioXLMix.PauseMenu: return this.mutePauseMenu;
       case RadioXLMix.Popups: return this.mutePopups;
+      case RadioXLMix.WorldVoices: return this.muteWorldVoices;
     }
     return true;
   }
@@ -292,10 +298,12 @@ public func RadioXL_MaxBoost() -> Int32 { return 12; }
 public func RadioXL_KeyRandomWorldRadios() -> String { return "randomWorldRadios"; }
 public func RadioXL_KeyImpulseInAllSongs() -> String { return "impulseInAllSongs"; }
 public func RadioXL_KeyRandomStreams() -> String { return "randomStreams"; }
+public func RadioXL_KeyStreamWarnings() -> String { return "streamWarnings"; }
 // A song row's key is the event name behind a fixed prefix; a station's step-over row is its
 // event name behind another. The name comes back out of each unchanged.
 public func RadioXL_SongPrefix() -> String { return "song:"; }
 public func RadioXL_SkipPrefix() -> String { return "skip:"; }
+public func RadioXL_HidePrefix() -> String { return "hide:"; }
 
 @if(ModuleExists("RedscriptConfigFramework"))
 public class RadioXLConfigProvider extends DVRCF_Provider {
@@ -344,6 +352,9 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
         this.AddModifiers(b, controls, RadioXLBindSet.Radioport);
       }
     }
+    b.Group("RadioXL.grpPopupKeys");
+    b.Label("RadioXL.labPopupKeys");
+    this.AddKeys(b, controls, RadioXLBindSet.Popup);
     b.Section("RadioXL.secOnScreen");
     b.Toggle(RadioXL_KeyNotifyRadioport(), "RadioXL.optNotifyRadioport");
     b.Tip("RadioXL.tipNotifyRadioport");
@@ -397,7 +408,8 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     // is a Label.
     b.Label("RadioXL.labMuteWhen1");
     b.Label("RadioXL.labMuteWhen2");
-    b.Label("RadioXL.labMuteWhen3");
+    b.Group("RadioXL.grpMuteSwitchedOff");
+    b.Label("RadioXL.labMuteRadioport");
     b.Toggle("muteCalls", "RadioXL.muteCalls");
     b.Tip("RadioXL.tipMuteCalls");
     b.Toggle("muteScenes", "RadioXL.muteScenes");
@@ -410,14 +422,20 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     b.Tip("RadioXL.tipMuteSafeAreas");
     b.Toggle("muteQuests", "RadioXL.muteQuests");
     b.Tip("RadioXL.tipMuteQuests");
+    b.Group("RadioXL.grpMuteSound");
+    b.Label("RadioXL.labMuteSound");
     b.Toggle("muteCombatMusic", "RadioXL.muteCombatMusic");
     b.Tip("RadioXL.tipMuteCombatMusic");
     b.Toggle("mutePoliceMusic", "RadioXL.mutePoliceMusic");
     b.Tip("RadioXL.tipMutePoliceMusic");
     b.Toggle("muteVoices", "RadioXL.muteVoices");
     b.Tip("RadioXL.tipMuteVoices");
+    b.Toggle("muteWorldVoices", "RadioXL.muteWorldVoices");
+    b.Tip("RadioXL.tipMuteWorldVoices");
     b.Toggle("muteMegabuilding", "RadioXL.muteMegabuilding");
     b.Tip("RadioXL.tipMuteMegabuilding");
+    b.Group("RadioXL.grpMuteScreens");
+    b.Label("RadioXL.labMuteBoth");
     b.Toggle("muteMenus", "RadioXL.muteMenus");
     b.Tip("RadioXL.tipMuteMenus");
     b.Toggle("mutePauseMenu", "RadioXL.mutePauseMenu");
@@ -438,7 +456,7 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       let bind = binds[i];
       i += 1;
       if Equals(bind.set, set) {
-        b.ModifierKeybind(bind.id, this.ActionLabel(bind.action));
+        b.Keybind(bind.id, this.ActionLabel(bind.action));
         let tip: String = this.ActionTip(bind.action);
         if StrLen(tip) > 0 { b.Tip(tip); }
       }
@@ -465,6 +483,16 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     if Equals(action, RadioXLAction.PreviousStation) { return "RadioXL.keyPreviousStation"; }
     if Equals(action, RadioXLAction.NeverAgain) { return "RadioXL.keyNever"; }
     if Equals(action, RadioXLAction.MyStation) { return "RadioXL.keyMyStation"; }
+    if Equals(action, RadioXLAction.UiPreviousTab) { return "RadioXL.keyUiPreviousTab"; }
+    if Equals(action, RadioXLAction.UiNextTab) { return "RadioXL.keyUiNextTab"; }
+    if Equals(action, RadioXLAction.UiPreviousColumn) { return "RadioXL.keyUiPreviousColumn"; }
+    if Equals(action, RadioXLAction.UiNextColumn) { return "RadioXL.keyUiNextColumn"; }
+    if Equals(action, RadioXLAction.UiPlay) { return "RadioXL.keyUiPlay"; }
+    if Equals(action, RadioXLAction.UiMode) { return "RadioXL.keyUiMode"; }
+    if Equals(action, RadioXLAction.UiAdd) { return "RadioXL.keyUiAdd"; }
+    if Equals(action, RadioXLAction.UiRename) { return "RadioXL.keyUiRename"; }
+    if Equals(action, RadioXLAction.UiDelete) { return "RadioXL.keyUiDelete"; }
+    if Equals(action, RadioXLAction.UiBack) { return "RadioXL.keyUiBack"; }
     return "RadioXL.keyShowPopup";
   }
 
@@ -485,6 +513,16 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     if Equals(action, RadioXLAction.ShowPopup) { return "RadioXL.tipShowPopup"; }
     if Equals(action, RadioXLAction.NeverAgain) { return "RadioXL.tipNever"; }
     if Equals(action, RadioXLAction.MyStation) { return "RadioXL.tipMyStation"; }
+    if Equals(action, RadioXLAction.UiPreviousTab) { return "RadioXL.tipUiPreviousTab"; }
+    if Equals(action, RadioXLAction.UiNextTab) { return "RadioXL.tipUiNextTab"; }
+    if Equals(action, RadioXLAction.UiPreviousColumn) { return "RadioXL.tipUiPreviousColumn"; }
+    if Equals(action, RadioXLAction.UiNextColumn) { return "RadioXL.tipUiNextColumn"; }
+    if Equals(action, RadioXLAction.UiPlay) { return "RadioXL.tipUiPlay"; }
+    if Equals(action, RadioXLAction.UiMode) { return "RadioXL.tipUiMode"; }
+    if Equals(action, RadioXLAction.UiAdd) { return "RadioXL.tipUiAdd"; }
+    if Equals(action, RadioXLAction.UiRename) { return "RadioXL.tipUiRename"; }
+    if Equals(action, RadioXLAction.UiDelete) { return "RadioXL.tipUiDelete"; }
+    if Equals(action, RadioXLAction.UiBack) { return "RadioXL.tipUiBack"; }
     return "";
   }
 
@@ -516,6 +554,8 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     b.Tip("RadioXL.tipRandomWorldRadios");
     b.Toggle(RadioXL_KeyRandomStreams(), "RadioXL.optRandomStreams");
     b.Tip("RadioXL.tipRandomStreams");
+    b.Toggle(RadioXL_KeyStreamWarnings(), "RadioXL.optStreamWarnings");
+    b.Tip("RadioXL.tipStreamWarnings");
     b.Toggle(RadioXL_KeyImpulseInAllSongs(), "RadioXL.optImpulseInAllSongs");
     b.Tip("RadioXL.tipImpulseInAllSongs");
   }
@@ -580,6 +620,8 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       if IsNameValid(name) && !RadioXLIsShard(name) {
         let station = catalog.Station(name);
         b.Section(this.StationLabel(enumValue));
+        b.Toggle(RadioXL_HidePrefix() + NameToString(name), "RadioXL.optHideStation");
+        b.Tip("RadioXL.tipHideStation");
         b.Toggle(RadioXL_SkipPrefix() + NameToString(name), "RadioXL.optSkipStation");
         b.Tip("RadioXL.tipSkipStation");
         if IsDefined(station) && ArraySize(station.tracks) > 0 {
@@ -650,6 +692,7 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       if Equals(key, "muteCombatMusic") { return c.muteCombatMusic; }
       if Equals(key, "mutePoliceMusic") { return c.mutePoliceMusic; }
       if Equals(key, "muteVoices") { return c.muteVoices; }
+      if Equals(key, "muteWorldVoices") { return c.muteWorldVoices; }
       if Equals(key, "muteMegabuilding") { return c.muteMegabuilding; }
       if Equals(key, "muteMenus") { return c.muteMenus; }
       if Equals(key, "mutePauseMenu") { return c.mutePauseMenu; }
@@ -659,12 +702,16 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       if Equals(key, "procLimiter") { return RadioXLEqualiser.StageOn(2); }
       if Equals(key, RadioXL_KeyRandomWorldRadios()) { return c.randomWorldRadios; }
       if Equals(key, RadioXL_KeyRandomStreams()) { return c.randomStreams; }
+      if Equals(key, RadioXL_KeyStreamWarnings()) { return c.streamWarnings; }
       if Equals(key, RadioXL_KeyImpulseInAllSongs()) { return c.impulseInAllSongs; }
     }
     let s = RadioXLControls.Get();
     if !IsDefined(s) { return false; }
     if StrBeginsWith(key, RadioXL_SkipPrefix()) {
       return s.IsStationSkipped(StringToName(StrMid(key, StrLen(RadioXL_SkipPrefix()))));
+    }
+    if StrBeginsWith(key, RadioXL_HidePrefix()) {
+      return s.IsStationHidden(StringToName(StrMid(key, StrLen(RadioXL_HidePrefix()))));
     }
     if Equals(key, RadioXL_KeyUseModifiers()) { return s.useModifiers; }
     if Equals(key, RadioXL_KeySeparateRadioport()) { return s.separateRadioportKeys; }
@@ -695,6 +742,10 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       if IsDefined(shards) { shards.AllSongsChanged(); }
       return;
     }
+    if IsDefined(c) && Equals(key, RadioXL_KeyStreamWarnings()) {
+      c.streamWarnings = value;
+      return;
+    }
     if IsDefined(c) && Equals(key, RadioXL_KeyRandomStreams()) {
       c.randomStreams = value;
       c.ApplyTraffic();
@@ -714,6 +765,7 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       if Equals(key, "muteCombatMusic") { c.muteCombatMusic = value; }
       if Equals(key, "mutePoliceMusic") { c.mutePoliceMusic = value; }
       if Equals(key, "muteVoices") { c.muteVoices = value; }
+      if Equals(key, "muteWorldVoices") { c.muteWorldVoices = value; }
       if Equals(key, "muteMegabuilding") { c.muteMegabuilding = value; }
       if Equals(key, "muteMenus") { c.muteMenus = value; }
       if Equals(key, "mutePauseMenu") { c.mutePauseMenu = value; }
@@ -729,6 +781,13 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       let station: CName = StringToName(StrMid(key, StrLen(RadioXL_SkipPrefix())));
       if s.SetStationSkipped(station, value) && !this.m_restoring {
         RadioXLEvents.StationSkipChanged(station, value);
+      }
+      return;
+    }
+    if StrBeginsWith(key, RadioXL_HidePrefix()) {
+      let hidden: CName = StringToName(StrMid(key, StrLen(RadioXL_HidePrefix())));
+      if s.SetStationHidden(hidden, value) {
+        RadioXLHidden.Changed(hidden, value, !this.m_restoring);
       }
       return;
     }

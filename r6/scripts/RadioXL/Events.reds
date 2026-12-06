@@ -3,7 +3,7 @@
 // Author: Spuddeh
 // Description: The script API's events: one Codeware callback event per kind, and one method per
 //              event on RadioXLEvents for CET mods to Observe.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 //
@@ -219,6 +219,67 @@ public class RadioXLShardsChangedEvent extends CallbackSystemEvent {
   }
 }
 
+// RadioXL has rewritten the traffic car lists: at load, and whenever the traffic setting changes.
+// A mod that edits those lists itself applies its edits again here. `lists` is how many lists now
+// carry custom stations.
+// What started on a station.
+public enum RadioXLSegmentKind {
+  Dj = 0,
+  News = 1,
+  Ad = 2,
+  Ident = 3,
+}
+
+// A DJ line, a news bulletin, an ad or a station ident started on `station`, whether or not anyone
+// hears it. `Scene()` and `Entry()` name the announcement (the scene's depot path and its entry);
+// for an ident `Scene()` is empty and `Entry()` is the ident's track event. `Scene()` is empty too
+// for an announcement scene RadioXL does not know.
+public class RadioXLSegmentStartedEvent extends CallbackSystemEvent {
+  private let station: CName;
+  private let kind: RadioXLSegmentKind;
+  private let scene: String;
+  private let entry: CName;
+  public func Station() -> CName { return this.station; }
+  public func Kind() -> RadioXLSegmentKind { return this.kind; }
+  public func Scene() -> String { return this.scene; }
+  public func Entry() -> CName { return this.entry; }
+  public static func Create(station: CName, kind: RadioXLSegmentKind, scene: String, entry: CName) -> ref<RadioXLSegmentStartedEvent> {
+    let e = new RadioXLSegmentStartedEvent();
+    e.station = station;
+    e.kind = kind;
+    e.scene = scene;
+    e.entry = entry;
+    return e;
+  }
+}
+
+public class RadioXLTrafficChangedEvent extends CallbackSystemEvent {
+  private let mode: RadioXLTrafficMode;
+  private let lists: Int32;
+  public func Mode() -> RadioXLTrafficMode { return this.mode; }
+  public func Lists() -> Int32 { return this.lists; }
+  public static func Create(mode: RadioXLTrafficMode, lists: Int32) -> ref<RadioXLTrafficChangedEvent> {
+    let e = new RadioXLTrafficChangedEvent();
+    e.mode = mode;
+    e.lists = lists;
+    return e;
+  }
+}
+
+// A station was hidden or shown, from the Stations tab or through the API.
+public class RadioXLStationHiddenChangedEvent extends CallbackSystemEvent {
+  private let station: CName;
+  private let hidden: Bool;
+  public func Station() -> CName { return this.station; }
+  public func Hidden() -> Bool { return this.hidden; }
+  public static func Create(station: CName, hidden: Bool) -> ref<RadioXLStationHiddenChangedEvent> {
+    let e = new RadioXLStationHiddenChangedEvent();
+    e.station = station;
+    e.hidden = hidden;
+    return e;
+  }
+}
+
 public class RadioXLEvents extends ScriptableService {
   // What was last announced, so a receiver read that has not changed announces nothing.
   private let m_kind: RadioXLReceiverKind;
@@ -248,6 +309,9 @@ public class RadioXLEvents extends ScriptableService {
     cs.RegisterEvent(n"RadioXL/ShardSlotted", n"RadioXL.RadioXLShardSlottedEvent");
     cs.RegisterEvent(n"RadioXL/ShardEjected", n"RadioXL.RadioXLShardEjectedEvent");
     cs.RegisterEvent(n"RadioXL/ShardsChanged", n"RadioXL.RadioXLShardsChangedEvent");
+    cs.RegisterEvent(n"RadioXL/TrafficChanged", n"RadioXL.RadioXLTrafficChangedEvent");
+    cs.RegisterEvent(n"RadioXL/StationHiddenChanged", n"RadioXL.RadioXLStationHiddenChangedEvent");
+    cs.RegisterEvent(n"RadioXL/SegmentStarted", n"RadioXL.RadioXLSegmentStartedEvent");
   }
 
   // --- for CET to Observe: each is called with the event's fields, and does nothing ---------------
@@ -266,6 +330,9 @@ public class RadioXLEvents extends ScriptableService {
   public func OnShardSlotted(name: String) -> Void {}
   public func OnShardEjected(name: String) -> Void {}
   public func OnShardsChanged(name: String) -> Void {}
+  public func OnTrafficChanged(mode: RadioXLTrafficMode, lists: Int32) -> Void {}
+  public func OnStationHiddenChanged(station: CName, hidden: Bool) -> Void {}
+  public func OnSegmentStarted(station: CName, kind: RadioXLSegmentKind, scene: String, entry: CName) -> Void {}
 
   // --- dispatch --------------------------------------------------------------------------------
 
@@ -318,6 +385,24 @@ public class RadioXLEvents extends ScriptableService {
     if IsDefined(self) { self.OnMyStationChanged(station); }
   }
 
+  public final static func StationHiddenChanged(station: CName, hidden: Bool) -> Void {
+    GameInstance.GetCallbackSystem().DispatchEventAs(n"RadioXL/StationHiddenChanged", RadioXLStationHiddenChangedEvent.Create(station, hidden));
+    let self = RadioXLEvents.Get();
+    if IsDefined(self) { self.OnStationHiddenChanged(station, hidden); }
+  }
+
+  public final static func SegmentStarted(station: CName, kind: RadioXLSegmentKind, scene: String, entry: CName) -> Void {
+    GameInstance.GetCallbackSystem().DispatchEventAs(n"RadioXL/SegmentStarted", RadioXLSegmentStartedEvent.Create(station, kind, scene, entry));
+    let self = RadioXLEvents.Get();
+    if IsDefined(self) { self.OnSegmentStarted(station, kind, scene, entry); }
+  }
+
+  public final static func TrafficChanged(mode: RadioXLTrafficMode, lists: Int32) -> Void {
+    GameInstance.GetCallbackSystem().DispatchEventAs(n"RadioXL/TrafficChanged", RadioXLTrafficChangedEvent.Create(mode, lists));
+    let self = RadioXLEvents.Get();
+    if IsDefined(self) { self.OnTrafficChanged(mode, lists); }
+  }
+
   public final static func StationSkipChanged(station: CName, skipped: Bool) -> Void {
     GameInstance.GetCallbackSystem().DispatchEventAs(n"RadioXL/StationSkipChanged", RadioXLStationSkipChangedEvent.Create(station, skipped));
     let self = RadioXLEvents.Get();
@@ -367,6 +452,7 @@ public class RadioXLEvents extends ScriptableService {
       GameInstance.GetCallbackSystem().DispatchEventAs(n"RadioXL/StationChanged", RadioXLStationChangedEvent.Create(station, previous, kind));
       this.OnStationChanged(station, previous, kind);
       RadioXLEqualiser.Apply();
+      RadioXLHidden.LeaveIfHidden(gi, station, previous);
     }
   }
 

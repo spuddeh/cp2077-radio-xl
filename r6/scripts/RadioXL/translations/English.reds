@@ -5,7 +5,7 @@
 //              language. The key is the first text on each line and never changes; the second is
 //              what the player reads. Station names and song titles are not here: those are the
 //              station author's text and go through RadioXLTexts unchanged.
-// File Version: 0.11.0
+// File Version: 1.0.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -115,6 +115,28 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.secMuteWhen", "Mute the radio when...");
     this.Text("RadioXL.grpRadioportModifiers", "Radioport modifiers");
     this.Text("RadioXL.grpRadioport", "Radioport keys");
+    this.Text("RadioXL.grpPopupKeys", "Station selection UI keys");
+    this.Text("RadioXL.labPopupKeys", "Unbound, each uses the game's own key. A key bound here works as well, while the station selection UI is open.");
+    this.Text("RadioXL.keyUiPreviousTab", "Previous tab");
+    this.Text("RadioXL.tipUiPreviousTab", "Radioport, Library and Equalizer, round in a ring. The game's key is 1 (LB on a pad).");
+    this.Text("RadioXL.keyUiNextTab", "Next tab");
+    this.Text("RadioXL.tipUiNextTab", "Radioport, Library and Equalizer, round in a ring. The game's key is 3 (RB on a pad).");
+    this.Text("RadioXL.keyUiPreviousColumn", "Left");
+    this.Text("RadioXL.tipUiPreviousColumn", "The previous page of shards in the Library, the column to the left in the shard builder, and volume down on the Radioport tab. The game's key is A.");
+    this.Text("RadioXL.keyUiNextColumn", "Right");
+    this.Text("RadioXL.tipUiNextColumn", "The next page of shards in the Library, the column to the right in the shard builder, and volume up on the Radioport tab. The game's key is D.");
+    this.Text("RadioXL.keyUiPlay", "Play or select");
+    this.Text("RadioXL.tipUiPlay", "Plays the song or station under the cursor. The game's key is E.");
+    this.Text("RadioXL.keyUiMode", "Switch list");
+    this.Text("RadioXL.tipUiMode", "Shards or stations in the Library, shuffled or in order in the shard builder. The game's key is Tab.");
+    this.Text("RadioXL.keyUiAdd", "Add");
+    this.Text("RadioXL.tipUiAdd", "Opens the shard builder from the Library, and adds or removes the song under the cursor in it. The game's key is R.");
+    this.Text("RadioXL.keyUiRename", "Rename shard");
+    this.Text("RadioXL.tipUiRename", "In the shard builder. The game's key is T.");
+    this.Text("RadioXL.keyUiDelete", "Delete shard");
+    this.Text("RadioXL.tipUiDelete", "In the shard builder. The game's key is X.");
+    this.Text("RadioXL.keyUiBack", "Back or close");
+    this.Text("RadioXL.tipUiBack", "Leaves the shard builder, or closes the station selection UI. The game's key is C.");
     this.Text("RadioXL.grpModifiers", "Modifiers");
 
     // --- keys ---
@@ -179,7 +201,7 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.noteStreamerOff", "Streamer Mode is off. Songs set to Off while streaming are playing normally.");
     this.Text("RadioXL.noteNoCatalog", "The station list is read when a game is loaded. Load a save and open this panel again.");
     this.Text("RadioXL.optTrafficStations", "Custom stations on traffic cars");
-    this.Text("RadioXL.tipTrafficStations", "Which passing cars are tuned to a custom station. Police cars keep the scanner either way. A passing car's radio is not heard in the game, and this does not change that.");
+    this.Text("RadioXL.tipTrafficStations", "Which passing cars are tuned to a custom station. Police cars keep the scanner either way. The game does not play a passing car's radio. Install Audible Traffic Radios to hear it.");
     this.Text("RadioXL.labTrafficMost", "Most cars: the cars that play the same nine of the game's stations. A few cars are set to a genre of their own and keep it; Every car adds custom stations to those too.");
     this.Text("RadioXL.trafficMost", "Most cars");
     this.Text("RadioXL.trafficAll", "Every car");
@@ -187,9 +209,13 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.optRandomWorldRadios", "World radios can start on a custom station");
     this.Text("RadioXL.tipRandomWorldRadios", "Radios and jukeboxes around the city that start on a random station can land on a custom one. A radio picks once, the first time it is set up, and keeps that station in your save, so one already set up keeps the station it has. A jukebox picks again each time it loads.");
     this.Text("RadioXL.optRandomStreams", "Include stations that stream");
+    this.Text("RadioXL.optStreamWarnings", "Warn about stream setup problems");
+    this.Text("RadioXL.tipStreamWarnings", "A red alert when a stream station can't play because AudioXL.ini does not allow it yet, naming the line to add. A station that is down shows no alert.");
     this.Text("RadioXL.tipRandomStreams", "Traffic cars and world radios can pick a station that streams. While one plays it, that station's connection stays open.");
     this.Text("RadioXL.optImpulseInAllSongs", "Impulse's DJ set in All songs");
     this.Text("RadioXL.tipImpulseInAllSongs", "All songs is the shard that holds every song on every station. Impulse plays one long DJ set as a single track, and it joins All songs only while this is on.");
+    this.Text("RadioXL.optHideStation", "Hide this station");
+    this.Text("RadioXL.tipHideStation", "The station never plays, as if it were removed: it is off the station list, the Library and the shard builder, every next and previous station steps over it, world radios and traffic never pick it, and its songs leave your shards. A radio that lands on it moves to the next station. A station a quest tunes, or one a radio or jukebox is set up to always play, still plays.");
     this.Text("RadioXL.optSkipStation", "Keys step over this station");
     this.Text("RadioXL.tipSkipStation", "The next and previous station keys skip it. It can still be picked from the radio itself.");
     this.Text("RadioXL.songOn", "On");
@@ -201,16 +227,20 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     // --- a stream station that cannot play; {station} is its name, {host} the host to allow ---
     this.Text("RadioXL.warnStreamOff", "RadioXL: {station} can't play. Streams are off in AudioXL.ini: set allowHttpConnections = true.");
     this.Text("RadioXL.warnStreamHost", "RadioXL: {station} can't play. Add allowedHost = {host} to AudioXL.ini.");
-    this.Text("RadioXL.warnStreamFailed", "RadioXL: {station} can't play: its stream didn't connect. If it moved to another host, AudioXL's log names the host to allow in AudioXL.ini.");
 
     // --- mute ---
     this.Text("RadioXL.optMuteIdents", "Mute station idents");
     this.Text("RadioXL.tipMuteIdents", "The station's own spot between songs: its name, its frequency and whatever its host says over them. Applies from the next song.");
     this.Text("RadioXL.optMuteNews", "Mute DJ announcements");
     this.Text("RadioXL.tipMuteNews", "Everything that takes a slot between your songs: Stanley's news, Maximum Mike's song intros and Growl FM's Ash. Kurt Hansen's Dogtown broadcasts are left alone. Takes effect straight away, and switching it back puts the sound in place exactly as it was.");
-    this.Text("RadioXL.labMuteWhen1", "Every switch is on by default.");
-    this.Text("RadioXL.labMuteWhen2", "ON: the Radioport goes quiet in that situation, exactly as the game does.");
-    this.Text("RadioXL.labMuteWhen3", "OFF: it keeps playing through it, on every station, the game's own included.");
+    this.Text("RadioXL.labMuteWhen1", "Every switch is on by default, which is what the game does.");
+    this.Text("RadioXL.labMuteWhen2", "Off, the radio keeps playing through it, on every station, the game's own included.");
+    this.Text("RadioXL.grpMuteSwitchedOff", "The game switches the Radioport off");
+    this.Text("RadioXL.labMuteRadioport", "These act on the Radioport.");
+    this.Text("RadioXL.grpMuteSound", "Other sound takes over");
+    this.Text("RadioXL.grpMuteScreens", "A screen is open");
+    this.Text("RadioXL.labMuteSound", "These act in the car and on the Radioport, except H10's music, which reaches only the Radioport, and voices near a world radio.");
+    this.Text("RadioXL.labMuteBoth", "These act in the car and on the Radioport.");
     this.Text("RadioXL.muteCalls", "A call is in progress");
     this.Text("RadioXL.tipMuteCalls", "Default: on. A phone or holo call, from the moment it connects until it ends, and a story moment that blocks calling or texting.");
     this.Text("RadioXL.muteScenes", "A scene is playing");
@@ -227,13 +257,15 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.mutePoliceMusic", "Police music is playing");
     this.Text("RadioXL.tipMutePoliceMusic", "Default: on. Police chase music silences the radio, in the car and on the Radioport. Changed during a chase, it applies from the next one.");
     this.Text("RadioXL.muteVoices", "Someone is speaking");
+    this.Text("RadioXL.muteWorldVoices", "Someone is speaking near a world radio");
+    this.Text("RadioXL.tipMuteWorldVoices", "Default: on. World radios, shop radios and traffic car radios are turned down and muffled while anyone speaks: conversations, calls, scenes.");
     this.Text("RadioXL.tipMuteVoices", "Default: on. The radio is turned down and muffled while anyone speaks: conversations, calls, the police scanner. In the car and on the Radioport.");
     this.Text("RadioXL.muteMegabuilding", "Megabuilding H10's music is playing");
     this.Text("RadioXL.tipMuteMegabuilding", "Default: on. In H10's halls and lifts the building's own music turns the Radioport down until it is silent.");
     this.Text("RadioXL.muteMenus", "A gameplay menu is open");
     this.Text("RadioXL.mutePauseMenu", "The pause menu is open");
-    this.Text("RadioXL.mutePopups", "A wheel or popup is open");
-    this.Text("RadioXL.tipMutePopups", "Default: on. The radio is silent while the radial menu, the weapon wheel, the RCF menu, a game popup or a menu another mod opens over the game is open. In the car and on the Radioport.");
+    this.Text("RadioXL.mutePopups", "A wheel, popup or quickhack screen is open");
+    this.Text("RadioXL.tipMutePopups", "Default: on. The radio is silent while the radial menu, the weapon wheel, the quickhack screen, the RCF menu, a game popup or a menu another mod opens over the game is open. In the car and on the Radioport.");
     this.Text("RadioXL.tipMutePauseMenu", "Default: on. The radio is silent while the pause menu (Esc) is open. In the car and on the Radioport. Changed with the pause menu open, it applies from the next time it opens.");
     this.Text("RadioXL.tipMuteMenus", "Default: on. The radio is turned down and muffled while the inventory, map or another gameplay menu is open. In the car and on the Radioport. Changed with a menu open, it applies from the next one.");
     this.Text("RadioXL.tipMuteQuests", "Default: on. A story moment in which a quest switches the radio off, blocks fast travel or takes your weapons away.");

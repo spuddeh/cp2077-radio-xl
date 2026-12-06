@@ -111,7 +111,7 @@
 - Custom stations broadcast on channels 256 and up, on a broadcaster widened to 1024 channels, so
   none shares a channel with the game's stations, TVs, world music or ambience (#69).
 - Custom stations start at enum 26, past the police scanner (23) and Kurtz (33), which keep their
-  own slots; up to 101 custom stations (#71).
+  own slots; up to 500 station mods (#71, #15, #33).
 - A station with `addUnlistedFiles` keeps its track list in step with its folder, rewriting
   `station.json` in place (#66); track lengths are cached between launches.
 - A custom track's name and the player's settings for it follow its file, not its position (#65).
@@ -135,7 +135,7 @@
   on the dial (#49). `description` is one text or an object of language codes, 1000 characters each.
 - A second track naming the same file as an earlier one is dropped and logged.
 - The station builder (`site/`, its own version and `site/CHANGELOG.md`) writes a station.json, icon
-  archive and zip from a form, imports RadioExt stations, measures each file to the game's level,
+  archive and zip from a form, imports RadioExt stations (each station of a mod that holds several, from a list, #35), measures each file to the game's level,
   previews the station on a Radioport and world radios, and on opening a station offers to add audio
   files its tracks miss and remove tracks whose file is gone (#67).
 
@@ -208,8 +208,8 @@
 - Mute news only, leaving the rest of the DJ talk: the announcement graph names its scenes, so a
   filter on `radio_00_news.scene` is possible.
 - Panel translations beyond English (`translations/`).
-- Replace the two roster readers rather than patching their bounds, which lifts the 101-custom-station
-  ceiling (127 roster slots, custom stations from 26). The vehicle step already carries a 32-bit total.
+- Custom stations past internal id 255 (dev #33): an audit for byte-sized storage of a station id, a larger
+  `channels::g_table` and more broadcast channels.
 - Build a playlist station in game from any installed song, saved as a manifest and read at the next launch.
 - Stream song titles, a shared ident pool, an all-news station, a rotating song subset, and a
   script event when a DJ line, news bulletin or ident starts.

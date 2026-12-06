@@ -42,9 +42,10 @@
 namespace radioxl::broadcast
 {
 
-constexpr uint32_t kChannels = 1024;
+constexpr uint32_t kChannels = 2048;
 constexpr uint32_t kOldTable = 0x208;
-constexpr uint32_t kNewTable = 0x808;  // +4 plus 1024 two-byte counts, rounded to 8
+constexpr uint32_t kNewTable = (4 + kChannels * 2 + 7) & ~7u;  // +4 plus a two-byte count per channel, rounded to 8
+static_assert(kChannels != 1024 || kNewTable == 0x808, "the layout measured at 1024 channels");
 constexpr size_t kObjectSize = kNewTable + kChannels * sizeof(void*);
 
 constexpr uint32_t kHashGetInstance = 1727598446;     // 0x1be6d10

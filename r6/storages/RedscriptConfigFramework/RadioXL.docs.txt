@@ -90,7 +90,7 @@ A shard you empty of songs is deleted when you leave it. Stations that stream ar
 [list]
 [*][b]A new station.[/b] Give it a name and a frequency, drop in your songs, mark any of them as idents, and download the zip. The page shows the station on a Radioport and on a world radio as you go, so you can see the label and the icon before the game does.[/*]
 [*][b]Levelled for you.[/b] Auto level measures every song and sets its level to match the game's own stations, a loud one down and a quiet one up, without touching the files. A play button lets you hear each track at the level set. A file already mastered to full scale can't be raised, so give the station a listen and adjust anything that sounds off.[/*]
-[*][b]WAVs fixed for you.[/b] A WAV that won't play in game, such as a 24-bit or 32-bit float file, is flagged as soon as you add it, and the page converts it to 16-bit, one at a time or all at once. Build .zip waits until every one is converted or removed.[/*]
+[*][b]WAVs fixed for you.[/b] A WAV that won't play in game, such as a 32-bit float file, is flagged as soon as you add it, and the page converts it to 16-bit, one at a time or all at once. A 24-bit WAV is kept at 24-bit. Build .zip waits until every one is converted or removed.[/*]
 [*][b]An icon from a picture.[/b] Choose an image and the page makes the icon for you. Or pick one of the game's own station icons, or keep the RadioXL glyph.[/*]
 [*][b]A stream station.[/b] Paste the stream URL and play it to check it's the right one. The page gives you the exact lines to add to AudioXL's settings, every host included.[/*]
 [*][b]From RadioExt.[/b] Drop a RadioExt station's zip, rar or 7z on the page and it comes across as a RadioXL station: name, frequency, songs and icon.[/*]
@@ -124,7 +124,7 @@ holding a [b]station.json[/b] and the audio files it names.
 [*][b]name[/b] (Required). The station's ID: letters, digits and underscores, different from every other installed station.[/*]
 [*][b]frequency[/b] (Required). Where the station sits on the dial. Pick one the game doesn't use: 88.9, 89.3, 89.7, 91.9, 92.9, 95.2, 96.1, 98.7, 99.9, 101.9, 102.0, 103.5, 106.9, 107.3 and 107.5 are taken.[/*]
 [*][b]displayName[/b] (Required). The station's name, without the frequency. The game shows them together: [b]104.9 Your Station[/b].[/*]
-[*][b]tracks[/b] (Required). The songs, played in random order. MP3, OGG, FLAC, or WAV as 16-bit PCM. Each track is a [b]file[/b], or a [b]url[/b] for a live MP3 stream as the station's only track.[/*]
+[*][b]tracks[/b] (Required). The songs, played in random order. MP3, OGG, FLAC, or WAV as 16-bit PCM (24-bit too, with AudioXL 0.11.1 or later). Each track is a [b]file[/b], or a [b]url[/b] for a live MP3 stream as the station's only track.[/*]
 [*][b]title[/b] (Per track). The song name in the radio popup.[/*]
 [*][b]ident[/b] (Per track). true marks a station ident, jingle or ad. One plays after every third song.[/*]
 [*][b]icon[/b], [b]atlas[/b] (Optional). The station's icon. The builder makes both from a picture. Leave them out and the station shows the RadioXL glyph.[/*]
@@ -132,7 +132,7 @@ holding a [b]station.json[/b] and the audio files it names.
 [*][b]news[/b] (Optional). true lets Stanley's bulletins and N54 News reach the station.[/*]
 [*][b]addUnlistedFiles[/b] (Optional). true adds audio files you drop in the station's folder at each launch.[/*]
 [/list]
-[b]Audio formats.[/b] MP3, OGG, FLAC and WAV. A WAV has to be 16-bit PCM: a 24-bit or 32-bit float WAV, the default export in some editors, plays silence, so RadioXL leaves it out of the station and names it in its log. The station builder converts one to 16-bit for you.
+[b]Audio formats.[/b] MP3, OGG, FLAC and WAV. A WAV has to be 16-bit PCM, or 24-bit PCM with AudioXL 0.11.1 or later. Any other WAV, such as 32-bit float, the default export in some editors, plays silence, so RadioXL leaves it out of the station and names it in its log. The station builder converts one to 16-bit for you.
 
 A few more fields are in [url=https://github.com/spuddeh/cp2077-radio-xl/blob/main/red4ext/plugins/RadioXL/stations/README.md]stations/README.md[/url]. A station.json with a mistake in it is skipped, and the log names the file and the line.
 
@@ -155,7 +155,7 @@ AudioXL creates AudioXL.ini the first time it starts, with everything off. Under
 
 A stream station joins the broadcast live when you tune in, after a second or two of buffering, and shows the station's name rather than the song playing.
 
-When a stream station can't play, RadioXL shows a red warning in game a few seconds after loading, telling you what to change.
+When a stream station can't play because AudioXL.ini does not allow it yet, RadioXL shows a red warning in game a few seconds after loading, telling you what to change. A station that is down shows no warning. Turn the warnings off with Warn about stream setup problems.
 
 
 [color=#e06666][size=6][b]- For mod authors -[/b][/size][/color]
@@ -176,6 +176,7 @@ Five tabs in the Redscript Configuration Framework panel. Press a key or a contr
 [*][b]Jump to my station.[/b] Tunes straight to the station on the My station tab. Default: Unbound.[/*]
 [*][b]Hold a modifier with the keys.[/b] Every key gets a second row for a key held with it, so F3 can be the next song and Shift+F3 the next station. Default: Off.[/*]
 [*][b]Separate keys for the Radioport.[/b] Gives the Radioport its own set of keys, used on foot. Default: Off.[/*]
+[*][b]Station selection UI keys.[/b] A row for each of its keys: previous and next tab, left and right, play, switch list, add, rename shard, delete shard, and back. Unbound, each uses the game's own key (1, 3, A, D, E, Tab, R, T, X, C). A key bound here works as well, while the station selection UI is open. Default: Unbound.[/*]
 [*][b]Show the song on the Radioport.[/b] The song popup shows for the Radioport too, when a song changes. Default: Off.[/*]
 [*][b]Show the song as an on-screen message.[/b] The station and song at the left of the screen when a song changes. Default: Off.[/*]
 [/list]
@@ -193,10 +194,12 @@ Nothing is tuned while the game blocks the radio: in a police vehicle, during a 
 
 [b]Stations[/b]
 [list]
-[*][b]Custom stations on traffic cars.[/b] Which passing cars can be tuned to a custom station: Most cars, Every car or Off. Default: Most cars.[/*]
+[*][b]Custom stations on traffic cars.[/b] Which passing cars can be tuned to a custom station: Most cars, Every car or Off. The game does not play a passing car's radio. Install Audible Traffic Radios to hear it. Default: Most cars.[/*]
 [*][b]World radios can start on a custom station.[/b] Radios and jukeboxes that start on a random station can land on a custom one. Default: On.[/*]
 [*][b]Include stations that stream.[/b] Lets traffic cars and world radios pick a station that streams. Default: Off.[/*]
+[*][b]Warn about stream setup problems.[/b] A red alert when a stream station can't play because AudioXL.ini does not allow it yet, naming the line to add. Default: On.[/*]
 [*][b]Impulse's DJ set in All songs.[/b] Adds Impulse's single long DJ set to the All songs shard. Default: Off.[/*]
+[*][b]Hide this station.[/b] One per station: the station never plays, as if it were removed. It is off the station list, the Library and the shard builder, every next and previous station steps over it, world radios and traffic never pick it, and its songs leave your shards. A radio that lands on it moves to the next station. A station a quest tunes, or one a radio or jukebox is set up to always play, still plays. Default: Off.[/*]
 [*][b]Keys step over this station.[/b] One per station: the next and previous station keys skip it. Default: Off.[/*]
 [*][b]Each song.[/b] One row per song, the game's included: On, Off (skipped whenever it comes up) or Off while streaming (skipped while the game's Streamer Mode is on). Default: On, or Off while streaming for songs the game marks as not streamer friendly.[/*]
 [/list]
@@ -215,21 +218,30 @@ Nothing is tuned while the game blocks the radio: in a police vehicle, during a 
 [*][b]Mute DJ announcements.[/b] Stanley's news, Maximum Mike's song intros and Growl FM's Ash. Default: Off.[/*]
 [/list]
 
-[b]Mute the radio when...[/b] Thirteen switches, all on by default, which is what the game does. Turn one off and the radio keeps playing through that situation, on every station.
+[b]Mute the radio when...[/b] Thirteen switches, all on by default, which is what the game does. Turn one off and the radio keeps playing through it, on every station.
+
+[i]The game switches the Radioport off.[/i] These act on the Radioport.
 [list]
-[*]A call is in progress: Radioport.[/*]
-[*]A scene is playing: Radioport.[/*]
-[*]A driving scene is playing: Radioport.[/*]
-[*]You are inside a club: Radioport.[/*]
-[*]You are in a weapons-free area: Radioport.[/*]
-[*]A quest has blocked the radio: Radioport.[/*]
-[*]Megabuilding H10's music is playing: Radioport.[/*]
-[*]Combat music is playing: Car and Radioport.[/*]
-[*]Police music is playing: Car and Radioport.[/*]
-[*]Someone is speaking: Car and Radioport.[/*]
-[*]A gameplay menu is open: Car and Radioport.[/*]
-[*]The pause menu is open: Car and Radioport.[/*]
-[*]A wheel or popup is open: Car and Radioport.[/*]
+[*]A call is in progress[/*]
+[*]A scene is playing[/*]
+[*]A driving scene is playing[/*]
+[*]You are inside a club[/*]
+[*]You are in a weapons-free area[/*]
+[*]A quest has blocked the radio[/*]
+[/list]
+[i]Other sound takes over.[/i] These act in the car and on the Radioport, except H10's music, which reaches only the Radioport, and voices near a world radio.
+[list]
+[*]Combat music is playing[/*]
+[*]Police music is playing[/*]
+[*]Someone is speaking[/*]
+[*]Someone is speaking near a world radio: world radios, shop radios and traffic car radios[/*]
+[*]Megabuilding H10's music is playing[/*]
+[/list]
+[i]A screen is open.[/i] These act in the car and on the Radioport.
+[list]
+[*]A gameplay menu is open[/*]
+[*]The pause menu is open[/*]
+[*]A wheel, popup or quickhack screen is open[/*]
 [/list]
 
 
@@ -258,9 +270,9 @@ Every launch writes a new set of logs, with the date and time in the name, so op
 
 [list]
 [*]News bulletins go to one news station at a time, picked by the game from every news station with a radio nearby. In the city a nearby game station often gets it, so news is only dependable away from other radios.[/*]
-[*]Up to 101 custom stations.[/*]
+[*]Up to 500 custom stations.[/*]
 [*]A radio placed in the world, your apartment's included, saves its station by its place in the station list. Add or remove a station mod, or update RadioXL, and it can come back on a different station: just tune it again. Car radios and the Radioport remember a station by name.[/*]
-[*]A passing traffic car's radio is tuned to a station but you don't hear it in the game.[/*]
+[*]A passing traffic car's radio is tuned to a station but you don't hear it in the game, unless Audible Traffic Radios is installed.[/*]
 [*]RadioXL replaces the game's station cycling, so it can't be installed alongside RadioExt or RadioXL 0.1.0.[/*]
 [/list]
 

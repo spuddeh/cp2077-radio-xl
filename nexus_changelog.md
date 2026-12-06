@@ -1,3 +1,23 @@
+### v1.0.0
+
+- New: Up to 500 custom stations, up from 100.
+- New: Every key in the station selection UI can be bound in the Controls tab, alongside the game's own keys.
+- New: 24-bit WAV songs play, with AudioXL 0.11.1 or later.
+- Change: RadioXL's keys are real game keybinds. A song or station key you changed goes back to its default once, so set it again in the Controls tab.
+- New: Hide any station from the Stations tab. A hidden station never plays, as if it were removed: it is off the station list, next and previous step over it, world radios and traffic never pick it, and its songs leave your shards. A station a quest tunes, or one a radio or jukebox is set up to always play, still plays.
+- New: The Mute tab groups its switches: the game switching the Radioport off, other sound taking over, and a screen being open.
+- Fix: The station selection UI fades out when it closes.
+- Fix: Renaming a shard selects its name every time, the first rename of a session included.
+- Fix: Custom stations stay on traffic car radios when another mod has changed a car's station list.
+- New: For mod authors, an event when RadioXL updates the traffic car station lists.
+- New: For mod authors, an event when a DJ line, news bulletin, ad or station ident starts on any station.
+- New: Someone is speaking near a world radio, in the Mute tab. Switch it off to keep world, shop and traffic car radios at full volume during conversations, calls and scenes.
+- Fix: The tab header fades in and out with the station selection UI.
+- Fix: The quickhack screen no longer silences the radio when "A wheel, popup or quickhack screen is open" is off.
+- Change: Stream warnings show only for a setup problem in AudioXL.ini. A stream station that is down, or hidden, shows no warning.
+- New: Warn about stream setup problems, in the Stations tab, turns the stream warnings off.
+- Change: The traffic setting names Audible Traffic Radios, which makes passing car radios heard.
+
 ### v0.11.0
 
 - New: Shards, your own playlists made from any installed song. A shard plays on a new station called Shard, last on the dial, on the Radioport, in vehicles and on radios in the world.

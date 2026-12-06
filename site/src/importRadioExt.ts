@@ -19,22 +19,61 @@ function titleOf(file: string): string {
   return (file.split('/').pop() ?? file).replace(/\.[^.]+$/, '')
 }
 
-export async function importRadioExt(entries: Entry[]): Promise<ImportedStation> {
+/** One station in a dropped RadioExt mod: its metadata.json and the name to list it by. */
+export interface RadioExtChoice {
+  path: string
+  label: string
+}
+
+function metadataEntries(entries: Entry[]): Entry[] {
   const metas = entries.filter((e) => /(^|\/)metadata\.json$/i.test(e.path))
   if (!metas.length) throw new Error('No metadata.json was found. Drop the RadioExt station folder, or the mod that holds it.')
-  const metaEntry = metas.find((e) => /radios\/[^/]+\/metadata\.json$/i.test(e.path)) ?? metas[0]
-  const base = metaEntry.path.slice(0, metaEntry.path.length - 'metadata.json'.length)
-  const notes: string[] = []
-  if (metas.length > 1) notes.push(`${metas.length} stations were found; ${metaEntry.path} was read.`)
+  return metas
+}
 
-  const text = (await (await metaEntry.blob()).text()).replace(/^\uFEFF/, '')
+async function readMetadata(entry: Entry): Promise<Record<string, unknown>> {
+  const text = (await (await entry.blob()).text()).replace(/^\uFEFF/, '')
   let m: Record<string, unknown>
   try {
     m = JSON.parse(text)
   } catch (e) {
-    throw new Error(`metadata.json is not valid JSON: ${(e as Error).message}`)
+    throw new Error(`${entry.path} is not valid JSON: ${(e as Error).message}`)
   }
-  if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error('metadata.json does not hold a station.')
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error(`${entry.path} does not hold a station.`)
+  return m
+}
+
+/**
+ * Every station in a dropped RadioExt mod, one per metadata.json, in path order. A mod can hold
+ * several; the form holds one, so the page lists them and converts the one picked.
+ */
+export async function radioExtStations(entries: Entry[]): Promise<RadioExtChoice[]> {
+  const metas = metadataEntries(entries).sort((a, b) => a.path.localeCompare(b.path))
+  const folderOf = (p: string) => p.split('/').slice(-2, -1)[0] || p
+  const out: RadioExtChoice[] = []
+  for (const e of metas) {
+    let label = folderOf(e.path)
+    try {
+      const m = await readMetadata(e)
+      if (typeof m.displayName === 'string' && m.displayName.trim()) label = m.displayName.trim()
+    } catch {
+      // A broken metadata.json is still listed; converting it names the fault.
+    }
+    out.push({ path: e.path, label })
+  }
+  return out
+}
+
+/** Converts one RadioExt station: the one whose metadata.json is at `metaPath`, else the first found. */
+export async function importRadioExt(entries: Entry[], metaPath?: string): Promise<ImportedStation> {
+  const metas = metadataEntries(entries)
+  const metaEntry = metaPath
+    ? metas.find((e) => e.path === metaPath)
+    : (metas.find((e) => /radios\/[^/]+\/metadata\.json$/i.test(e.path)) ?? metas[0])
+  if (!metaEntry) throw new Error(`${metaPath} is not in the dropped mod.`)
+  const base = metaEntry.path.slice(0, metaEntry.path.length - 'metadata.json'.length)
+  const notes: string[] = []
+  const m = await readMetadata(metaEntry)
 
   const ignored = Object.keys(m).filter((k) => !KNOWN.has(k))
   if (ignored.length) notes.push(`RadioExt keys with nothing to map to were left out: ${ignored.join(', ')}.`)
