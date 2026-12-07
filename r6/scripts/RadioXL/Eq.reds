@@ -11,7 +11,7 @@
 //              Flat. Processing is Off, Broadcast (all three stages) or Custom (each stage's own
 //              switch). Applied when a setting changes and whenever the radio the player hears
 //              changes station.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // ======================================================================================
 
 module RadioXL

@@ -11,7 +11,7 @@
 //              root and shown in place of the popup's frame; the Library opens it on a shard (R) or on
 //              a new one (+ NEW), and Back returns to the Library. Every change is saved at once. A
 //              shard left with no songs is deleted when the builder or the popup closes.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // Credits: psiberx (Codeware)
 // ======================================================================================
 

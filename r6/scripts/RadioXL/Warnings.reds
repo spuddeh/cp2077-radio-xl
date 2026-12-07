@@ -4,7 +4,7 @@
 // Description: A red warning in game when a stream station cannot play because of how AudioXL.ini is
 //              set up, naming what it needs. Shown once per station per game launch, never for a
 //              hidden station, and only while the "Warn about stream setup problems" switch is on.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // ======================================================================================
 //
 // A stream needs the player to allow it in AudioXL.ini, and a station that is not allowed is

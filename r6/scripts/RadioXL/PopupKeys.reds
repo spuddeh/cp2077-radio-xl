@@ -6,7 +6,7 @@
 //              the game's keybind menu changes. A key bound to one of these rows is an input action of
 //              its own (r6/input/radioxl.xml) that runs the same handler, with the same press or
 //              release, as the game action it stands for, and the hints show it.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // ======================================================================================
 
 module RadioXL

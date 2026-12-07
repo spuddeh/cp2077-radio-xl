@@ -4,7 +4,7 @@
 // Description: Sends `RadioXL/SegmentStarted` for every DJ line, news bulletin, ad and station ident
 //              that starts, on any station. The plugin queues each start as the engine makes it;
 //              this drains the queue four times a second while a game is running.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // ======================================================================================
 
 module RadioXL

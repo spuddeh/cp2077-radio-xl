@@ -8,7 +8,7 @@
 //              THE SWITCH IS A SHARD SWAP: the panel going out slides to one side and fades, the one
 //              coming in slides in from the other, in the direction of the step. The game's own
 //              contents stay alive while hidden, so the station list is as it was on the way back.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // Credits: psiberx (Codeware)
 // ======================================================================================
 

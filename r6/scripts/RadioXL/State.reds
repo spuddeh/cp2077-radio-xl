@@ -24,7 +24,7 @@
 //              The player's shards are kept here too: each a name, its songs as track events and
 //              whether it plays in order, plus the name of the slotted one ("" is All songs, which
 //              is built in and never stored).
-// File Version: 1.0.0
+// File Version: 1.0.1
 // Credits: DV (RedFunctions)
 // ======================================================================================
 

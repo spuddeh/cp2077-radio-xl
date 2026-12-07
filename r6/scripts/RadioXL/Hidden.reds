@@ -6,7 +6,7 @@
 //              lists each leave a hidden station out; this file holds the check they share, swaps it
 //              out of world radios and jukeboxes, and moves a radio that lands on one anyway
 //              (the car's own station keys, a save, a quest).
-// File Version: 1.0.0
+// File Version: 1.0.1
 // ======================================================================================
 
 module RadioXL

@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: The AudioXL bridge - the one place this framework talks about sound.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // Credits: AudioXL by DigitalVixen.
 // ======================================================================================
 //

@@ -13,7 +13,7 @@
 //              opens it there (Builder.reds). The rows are a fixed set re-labelled as the list
 //              scrolls. Focus and the pointer are shared with the station list and the equalizer
 //              through the popup.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -95,6 +95,9 @@ public class RadioXLLibraryPanel extends IScriptable {
   // The station list's playing bars on each cartridge, shown on the one playing.
   private let m_chipBars: array<wref<inkWidget>>;
   private let m_position: wref<inkText>;
+  private let m_barAt: String;
+  private let m_allCount: Int32;
+  private let m_allCountFor: String;
   private let m_caption: wref<inkText>;
   private let m_rows: array<wref<inkWidget>>;
   private let m_rowLabels: array<wref<inkText>>;
@@ -116,6 +119,7 @@ public class RadioXLLibraryPanel extends IScriptable {
   private let m_proceedAt: Float;
   private let m_chipHovers: array<wref<inkWidget>>;
   private let m_chipIcons: array<wref<inkImage>>;
+  private let m_chipIconIds: array<TweakDBID>;
   // A cartridge being played, step by step: pressed where it is, slid to the middle, seated. While it runs
   // a redraw changes no cartridge's look, or it would cut into the animation.
   private let m_animating: Bool;
@@ -189,6 +193,7 @@ public class RadioXLLibraryPanel extends IScriptable {
     this.m_owner = owner;
 
     this.m_title = this.At("setup/top_holder/title") as inkText;
+    if IsDefined(this.m_title) { this.m_title.BindProperty(n"tintColor", n"MainColors.Blue"); }
     this.m_hintMode = this.At("setup/content/inputHints/hintMode/text") as inkText;
     let slot = this.At("setup/content/filterSlot") as inkCompoundWidget;
     if IsDefined(slot) {
@@ -214,6 +219,7 @@ public class RadioXLLibraryPanel extends IScriptable {
       ArrayPush(this.m_chipBars, this.At(s"setup/content/chips/chip\(i)/frame/bars"));
       ArrayPush(this.m_chipHovers, this.At(s"setup/content/chips/chip\(i)/frame/hoverFrames"));
       ArrayPush(this.m_chipIcons, this.At(s"setup/content/chips/chip\(i)/frame/icon") as inkImage);
+      ArrayPush(this.m_chipIconIds, TDBID.None());
       // The side strip is filled as on the hub menu's buttons; its own binding resolves to near black here.
       let strip: wref<inkWidget> = this.At(s"setup/content/chips/chip\(i)/frame/background_leftBg");
       if IsDefined(strip) {
@@ -325,6 +331,7 @@ public class RadioXLLibraryPanel extends IScriptable {
   }
   private cb func OnShards(e: ref<CallbackSystemEvent>) {
     ArrayClear(this.m_lists);
+    this.m_allCountFor = "";
     this.m_listedFor = "";
     this.Draw();
     let popup = this.m_owner as VehicleRadioPopupGameController;
@@ -334,6 +341,7 @@ public class RadioXLLibraryPanel extends IScriptable {
   // A song switched on or off while the popup is open: every list is made again.
   private cb func OnSongState(e: ref<CallbackSystemEvent>) {
     ArrayClear(this.m_lists);
+    this.m_allCountFor = "";
     this.m_listedFor = "";
     this.Draw();
   }
@@ -396,7 +404,8 @@ public class RadioXLLibraryPanel extends IScriptable {
 
   private func SetText(widget: wref<inkWidget>, text: String) -> Void {
     let t: wref<inkText> = widget as inkText;
-    if IsDefined(t) { t.SetText(text); }
+    // Setting a text, even to what it already says, starts its scroll over: only a change is written.
+    if IsDefined(t) && NotEquals(t.GetText(), text) { t.SetText(text); }
   }
 
   private func Clickable(widget: wref<inkWidget>, action: Int32) -> Void {
@@ -1052,6 +1061,7 @@ public class RadioXLLibraryPanel extends IScriptable {
   // Back from the builder: the strip on the shard just built, or on All songs when it was deleted.
   public func ShowShard(name: String) -> Void {
     ArrayClear(this.m_lists);
+    this.m_allCountFor = "";
     let names: array<String> = RadioXLShards.Get().Names();
     let at: Int32 = ArrayFindFirst(names, name);
     this.m_stationsMode = false;
@@ -1066,7 +1076,6 @@ public class RadioXLLibraryPanel extends IScriptable {
   // The title bar names what the strip lists; the footer, what the keys do on the cartridge picked.
   private func DrawHints() -> Void {
     this.SetText(this.m_title, RadioXLText(this.m_stationsMode ? "RadioXL.libStations" : "RadioXL.libShards"));
-    if IsDefined(this.m_title) { this.m_title.BindProperty(n"tintColor", n"MainColors.Blue"); }
     this.SetText(this.m_hintMode, RadioXLText(this.m_stationsMode ? "RadioXL.libShards" : "RadioXL.libStations"));
     this.SetText(this.m_hintPlay, RadioXLText(this.m_source == this.NewShard() ? "RadioXL.libCreate" : "RadioXL.songsPlay"));
     this.SetText(this.m_hintClose, this.m_closeText);
@@ -1113,7 +1122,7 @@ public class RadioXLLibraryPanel extends IScriptable {
     }
     if IsDefined(this.m_position) {
       let text: String = StrReplace(RadioXLText("RadioXL.libPosition"), "{i}", IntToString(ArrayFindFirst(ring, this.m_source) + 1));
-      this.m_position.SetText(StrReplace(text, "{n}", IntToString(n)));
+      this.SetText(this.m_position, StrReplace(text, "{n}", IntToString(n)));
     }
 
     this.Refresh();
@@ -1137,8 +1146,12 @@ public class RadioXLLibraryPanel extends IScriptable {
         if index < count {
           let title: String = RadioXLAPI.TrackTitle(this.m_songs[index]);
           let isPlaying: Bool = Equals(this.m_songs[index], track);
-          let place: Int32 = ArrayFindFirst(this.m_unfiltered, this.m_songs[index]) + 1;
-          this.SetText(this.m_rowLabels[i], ordered ? s"\(place)  " + title : title);
+          // Only an ordered shard numbers its songs, and finding the place searches the whole list.
+          if ordered {
+            let place: Int32 = ArrayFindFirst(this.m_unfiltered, this.m_songs[index]) + 1;
+            title = s"\(place)  " + title;
+          }
+          this.SetText(this.m_rowLabels[i], title);
           this.Bounce(i, index == this.m_cursor || isPlaying);
           if IsDefined(this.m_rowBars[i]) { this.m_rowBars[i].SetVisible(isPlaying); }
           if IsDefined(this.m_rowIdle[i]) { this.m_rowIdle[i].SetVisible(!isPlaying); }
@@ -1184,6 +1197,9 @@ public class RadioXLLibraryPanel extends IScriptable {
     let rows: Int32 = ArraySize(this.m_rows);
     this.m_bar.SetVisible(count > rows);
     if count <= rows || !IsDefined(this.m_slider) { return; }
+    let at: String = s"\(this.m_top)|\(count)|\(rows)";
+    if Equals(at, this.m_barAt) { return; }
+    this.m_barAt = at;
     this.m_drawingBar = true;
     this.m_slider.SetPercentageHandleSize(Cast<Float>(rows) / Cast<Float>(count));
     this.m_slider.ChangeProgress(Cast<Float>(this.m_top) / Cast<Float>(count - rows));
@@ -1207,6 +1223,11 @@ public class RadioXLLibraryPanel extends IScriptable {
     let icon: wref<inkImage> = this.m_chipIcons[i];
     if !IsDefined(icon) { return; }
     let stationIcon: TweakDBID = this.IsStation(source) ? RadioXLAPI.StationIcon(this.StationOf(source)) : TDBID.None();
+    let shown: TweakDBID = TDBID.IsValid(stationIcon) ? stationIcon : TDBID.Create(RadioXLDial.IconName(RadioXL_ShardSlot()));
+    // A cartridge keeps the icon it shows: setting it again puts the name back at the placeholder width
+    // until the logo is fitted, so the name jumps on every redraw.
+    if Equals(this.m_chipIconIds[i], shown) { return; }
+    this.m_chipIconIds[i] = shown;
     if TDBID.IsValid(stationIcon) {
       // A logo keeps its own shape: the image takes its atlas part's size and is scaled into the box once
       // it has loaded, in FitIcon.
@@ -1221,7 +1242,7 @@ public class RadioXLLibraryPanel extends IScriptable {
       icon.SetSize(new Vector2(66.0, 60.0));
       this.TextAfterIcon(i, 66.0);
       // Through the same request as the logo, so a logo still loading cannot land over the shard.
-      InkImageUtils.RequestSetImage(this.m_owner, icon, TDBID.Create(RadioXLDial.IconName(RadioXL_ShardSlot())));
+      InkImageUtils.RequestSetImage(this.m_owner, icon, shown);
     }
   }
 
@@ -1282,9 +1303,15 @@ public class RadioXLLibraryPanel extends IScriptable {
     if source == this.NewShard() { return -1; }
     // All songs holds only songs that can play, and counting it here does not sort its titles while the
     // popup opens.
+    // Gathering All songs walks the whole catalog, so its count is kept until the lists are made again.
     if source == 1 {
-      let all: array<CName> = RadioXLAPI.ShardSongs("");
-      return ArraySize(all);
+      let key: String = s"1|\(RadioXLAPI.CurrentStation())";
+      if !Equals(key, this.m_allCountFor) {
+        let all: array<CName> = RadioXLAPI.ShardSongs("");
+        this.m_allCount = ArraySize(all);
+        this.m_allCountFor = key;
+      }
+      return this.m_allCount;
     }
     let songs: array<CName> = this.Listed(source, s"\(source)|\(RadioXLAPI.CurrentStation())");
     return ArraySize(songs);

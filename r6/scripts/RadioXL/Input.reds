@@ -10,7 +10,7 @@
 //              them carries a modifier that is held, that one runs; otherwise the bare one does.
 //              Modifiers are read only while the panel's modifier switch is on. An input action is one
 //              physical key, so the held modifiers are always tracked from Input/Key.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // Credits: psiberx (Codeware)
 // ======================================================================================
 

@@ -6,7 +6,7 @@
 //              that title becomes the text of the stream track's localization key, so whatever shows
 //              the song reads the stream's current one, and the song popup shows as for any song
 //              change. With no title from the stream, the track's own title from its manifest is put back.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // ======================================================================================
 
 module RadioXL

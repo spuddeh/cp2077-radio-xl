@@ -1,5 +1,19 @@
 # Changelog - RadioXL
 
+## [1.0.1] - 2026-12-07
+
+### Fixed
+- Library cartridge names jumped on every redraw (hover, arrow keys, song change): `DrawChipIcon` re-requested each
+  cartridge's icon on every `Draw`, which set the name to the 110 px logo placeholder until `FitIcons` refitted it a
+  frame later (measured: x +33 px, w -33 px for one frame). A cartridge now keeps the icon it shows (`m_chipIconIds`).
+- The selected cartridge's long name restarted its scroll on every redraw: setting an inkText's text, even to the same
+  string, restarts its scroll. `SetText` writes only a changed text, the position line goes through it, the scrollbar
+  is written only when `m_top`, the count or the row count change (`m_barAt`), and the title's tint is bound once in
+  `Build`.
+- All songs lagged while scrolling: `CountOf(1)` rebuilt the whole list (`AllSongs`, the catalog through `Playable`) on
+  every `Draw`. The count is kept per station (`m_allCount`, `m_allCountFor`) and dropped wherever `m_lists` is
+  cleared. Each row's place number (`ArrayFindFirst` over the unfiltered list) is computed only for an ordered shard.
+
 ## [1.0.0] - 2026-12-06
 
 ### Changed

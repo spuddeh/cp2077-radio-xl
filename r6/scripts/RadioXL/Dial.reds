@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Puts custom stations on the radio dial, in the UI and in the cycling order.
-// File Version: 1.0.0
+// File Version: 1.0.1
 // Credits: RED4ext by WopsS.
 // ======================================================================================
 //

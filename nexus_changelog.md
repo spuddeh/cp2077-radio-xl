@@ -1,3 +1,8 @@
+### v1.0.1
+
+- Fix: Station and shard names in the Library no longer jump or restart their scroll while you move through the songs.
+- Fix: All songs scrolls without lag.
+
 ### v1.0.0
 
 - New: Up to 500 custom stations, up from 100.
