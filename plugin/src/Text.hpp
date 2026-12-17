@@ -29,13 +29,15 @@ namespace radioxl::text
 // OnScreensRepositoryBase::GetString(uint64 key, bool female, bool& found) -> String. 2.5: 0x1c46a4.
 constexpr uint32_t kHashGetString = 749150586;
 
-// Its prologue on 2.5. Another build's bytes leave the hook off and every key keeps its loaded text.
+// Its prologue on 2.5 and 2.51. Other bytes leave the hook off and every key keeps its loaded text.
+constexpr uint8_t kGetStringLead251[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10};
 constexpr uint8_t kGetStringLead[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x10,
                                       0x48, 0x89, 0x70, 0x20, 0x4C, 0x89, 0x40, 0x18, 0x57};
 
 // A lookup by string first turns the string into the repository's key through this, a hash of its
 // own: the by-string key is neither width of the row's key. 2.5: 0x4eddc8.
 constexpr uint32_t kHashStringKey = 3552190842;
+constexpr uint8_t kStringKeyLead251[] = {0x40, 0x55, 0x53, 0x56, 0x48, 0x8B, 0xEC};
 constexpr uint8_t kStringKeyLead[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18,
                                       0x48, 0x89, 0x7C, 0x24, 0x20, 0x55, 0x48, 0x8B, 0xEC};
 
@@ -86,7 +88,8 @@ inline RED4ext::CString* GetString(void* aSelf, RED4ext::CString* aOut, uint64_t
 inline bool Hook(uintptr_t (*aResolve)(uint32_t), const RED4ext::v1::Sdk* aSdk, RED4ext::v1::PluginHandle aHandle)
 {
     auto* fn = reinterpret_cast<uint8_t*>(aResolve(kHashGetString));
-    if (!fn || std::memcmp(fn, kGetStringLead, sizeof(kGetStringLead)) != 0)
+    const auto starts = [](const uint8_t* aAt, const auto& aLead) { return std::memcmp(aAt, aLead, sizeof(aLead)) == 0; };
+    if (!fn || (!starts(fn, kGetStringLead) && !starts(fn, kGetStringLead251)))
     {
         Log("byte check FAILED at the on-screen text lookup - runtime names are off");
         return false;
@@ -99,7 +102,7 @@ inline bool Hook(uintptr_t (*aResolve)(uint32_t), const RED4ext::v1::Sdk* aSdk, 
     }
     g_hooked = true;
     auto* key = reinterpret_cast<uint8_t*>(aResolve(kHashStringKey));
-    if (key && std::memcmp(key, kStringKeyLead, sizeof(kStringKeyLead)) == 0)
+    if (key && (starts(key, kStringKeyLead) || starts(key, kStringKeyLead251)))
     {
         g_stringKey = reinterpret_cast<StringKeyFn>(key);
     }

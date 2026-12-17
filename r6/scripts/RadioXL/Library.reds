@@ -13,7 +13,7 @@
 //              opens it there (Builder.reds). The rows are a fixed set re-labelled as the list
 //              scrolls. Focus and the pointer are shared with the station list and the equalizer
 //              through the popup.
-// File Version: 1.0.1
+// File Version: 1.1.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -68,10 +68,9 @@ public class RadioXLLibPrepare extends DelayCallback {
 // One logo fitting pass.
 public class RadioXLLibFitIcons extends DelayCallback {
   public let panel: wref<RadioXLLibraryPanel>;
-  public let tries: Int32;
 
   public func Call() -> Void {
-    if IsDefined(this.panel) { this.panel.FitIcons(this.tries); }
+    if IsDefined(this.panel) { this.panel.FitIcons(); }
   }
 }
 
@@ -125,6 +124,7 @@ public class RadioXLLibraryPanel extends IScriptable {
   private let m_animating: Bool;
   // Logo fitting passes are running.
   private let m_fitting: Bool;
+  private let m_fitPasses: Int32;
   private let m_lists: array<ref<RadioXLSongList>>;
   private let m_playSource: Int32;
   private let m_playDir: Int32;
@@ -1247,15 +1247,16 @@ public class RadioXLLibraryPanel extends IScriptable {
   }
 
   // A logo loads a frame or more after it is asked for, and its size is known only then. Each pass scales
-  // every logo on the strip to fit the logo box whole, with the name after it; passes run for half a
-  // second of real time after a logo is asked for.
+  // every logo on the strip to fit the logo box whole, with the name after it. Nothing says when a logo has
+  // loaded, and one can take seconds, so passes go on, less often, until the popup closes.
   private func StartFitting() -> Void {
+    this.m_fitPasses = 0;
     if this.m_fitting { return; }
     this.m_fitting = true;
-    this.FitIcons(0);
+    this.FitIcons();
   }
 
-  public func FitIcons(tries: Int32) -> Void {
+  public func FitIcons() -> Void {
     let i: Int32 = 0;
     while i < ArraySize(this.m_chipIcons) {
       let icon: wref<inkImage> = this.m_chipIcons[i];
@@ -1269,14 +1270,14 @@ public class RadioXLLibraryPanel extends IScriptable {
       }
       i += 1;
     }
-    if tries >= 10 {
+    this.m_fitPasses += 1;
+    if this.m_fitPasses > 10 && !this.m_checking {
       this.m_fitting = false;
-    } else {
-      let again = new RadioXLLibFitIcons();
-      again.panel = this;
-      again.tries = tries + 1;
-      GameInstance.GetDelaySystem(GetGameInstance()).DelayCallback(again, 0.05, false);
+      return;
     }
+    let again = new RadioXLLibFitIcons();
+    again.panel = this;
+    GameInstance.GetDelaySystem(GetGameInstance()).DelayCallback(again, this.m_fitPasses > 10 ? 0.15 : 0.05, false);
   }
 
   // The name and count start after the icon, whichever it is.

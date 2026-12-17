@@ -3,7 +3,7 @@
 // Author: Spuddeh
 // Description: When a DJ line, a news bulletin, an ad or a station ident starts, on any station.
 //              `RadioStation::PlayAnnouncement` leaves a scene and its entry on the station, and
-//              two engine functions are hooked: `DoPlayAnnouncement` starts that scene (its one
+//              two engine functions are hooked (2.51 has the first inside the station's update): `DoPlayAnnouncement` starts that scene (its one
 //              caller, `TryPlayRequestedSound`, runs a request once) and `PlayBlip` runs every
 //              frame of an ident, starting one when the station has none. Each start is queued; `Segments.reds` drains the queue and sends
 //              `RadioXL/SegmentStarted`.
@@ -17,13 +17,19 @@
 
 #pragma once
 
+#include <Windows.h>
+
 #include <RED4ext/RED4ext.hpp>
+
+#include "Build.hpp"
+#include "Sites251.hpp"
 
 #include <cstdint>
 #include <cstring>
 #include <deque>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace radioxl::segments
 {
@@ -85,6 +91,7 @@ constexpr Scene kScenes[] = {
 constexpr uint32_t kHashDoPlayAnnouncement = 2913079657;
 constexpr uint32_t kHashPlayBlip = 70520146;
 constexpr uint8_t kDoPlayAnnouncementLead[] = {0x40, 0x53, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD9};
+constexpr uint8_t kPlayBlipLead251[] = {0x40, 0x55, 0x56, 0x41, 0x54, 0x41, 0x57};
 constexpr uint8_t kPlayBlipLead[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x18, 0x48, 0x89, 0x70, 0x20};
 
 constexpr size_t kVtblGetName = 0x70;  // the station's name, as Clock.hpp reads it
@@ -170,7 +177,8 @@ inline Kind EntryKind(uint64_t aEntry)
     return std::strncmp(text, "in_time_", 8) == 0 || std::strncmp(text, "in_fluff_", 9) == 0 ? kDj : kNews;
 }
 
-inline void DoPlayAnnouncement(void* aStation)
+// Records the announcement a station is about to play.
+inline void AnnouncementStarts(void* aStation)
 {
     const uint64_t scene = *reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(aStation) + kQueuedScene);
     const uint64_t entry = *reinterpret_cast<uint64_t*>(static_cast<uint8_t*>(aStation) + kQueuedEntry);
@@ -185,6 +193,11 @@ inline void DoPlayAnnouncement(void* aStation)
         }
     }
     Push(s);
+}
+
+inline void DoPlayAnnouncement(void* aStation)
+{
+    AnnouncementStarts(aStation);
     g_origDoPlayAnnouncement(aStation);
 }
 
@@ -230,12 +243,79 @@ inline bool AttachOne(uintptr_t (*aResolve)(uint32_t), const RED4ext::v1::Sdk* a
     return true;
 }
 
+using AllocateFn = void* (*)(uintptr_t, size_t);
+using WriteFn = bool (*)(void*, const void*, size_t);
+
+// 2.51 has DoPlayAnnouncement inside the station's update, where its first call is replaced by one to a
+// stub: it keeps the call's four argument registers, reports the station in rsi and goes on to the target.
+inline bool HookAnnouncement251(uint8_t* aCall, uintptr_t aTarget, AllocateFn aAllocate, WriteFn aWrite)
+{
+    // push rcx; push rdx; push r8; push r9; sub rsp,0x28; mov rcx,rsi; mov rax,AnnouncementStarts; call rax;
+    // add rsp,0x28; pop r9; pop r8; pop rdx; pop rcx; mov rax,target; jmp rax
+    std::vector<uint8_t> stub = {0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xCE, 0x48, 0xB8};
+    const auto push64 = [&stub](uint64_t aValue)
+    {
+        const auto* p = reinterpret_cast<const uint8_t*>(&aValue);
+        stub.insert(stub.end(), p, p + sizeof(aValue));
+    };
+    push64(reinterpret_cast<uint64_t>(&AnnouncementStarts));
+    stub.insert(stub.end(), {0xFF, 0xD0, 0x48, 0x83, 0xC4, 0x28, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59, 0x48, 0xB8});
+    push64(aTarget);
+    stub.insert(stub.end(), {0xFF, 0xE0});
+
+    auto* code = static_cast<uint8_t*>(aAllocate(reinterpret_cast<uintptr_t>(aCall), stub.size()));
+    if (!code)
+    {
+        return false;
+    }
+    std::memcpy(code, stub.data(), stub.size());
+    const int64_t d = reinterpret_cast<int64_t>(code) - reinterpret_cast<int64_t>(aCall + 5);
+    DWORD old = 0;
+    if (d > INT32_MAX || d < INT32_MIN || !VirtualProtect(code, stub.size(), PAGE_EXECUTE_READ, &old))
+    {
+        return false;
+    }
+    FlushInstructionCache(GetCurrentProcess(), code, stub.size());
+    const int32_t rel = static_cast<int32_t>(d);
+    return aWrite(aCall + 1, &rel, sizeof(rel));
+}
+
 // Both or neither: a start missing one of the kinds would read as a station that never has it.
-inline bool Hook(uintptr_t (*aResolve)(uint32_t), const RED4ext::v1::Sdk* aSdk, RED4ext::v1::PluginHandle aHandle)
+inline bool Hook(uintptr_t (*aResolve)(uint32_t), AllocateFn aAllocate, WriteFn aWrite, const RED4ext::v1::Sdk* aSdk, RED4ext::v1::PluginHandle aHandle)
 {
     for (size_t i = 0; i < sizeof(kScenes) / sizeof(kScenes[0]); ++i)
     {
         g_sceneHash[i] = PathHash(kScenes[i].path);
+    }
+    const std::string hooked = "hooked: announcements and idents on every station, " +
+                               std::to_string(sizeof(kScenes) / sizeof(kScenes[0])) + " announcement scenes known";
+    if (g_build && g_build->inlinedRoster)
+    {
+        auto* update = reinterpret_cast<uint8_t*>(aResolve(sites251::kStationUpdate));
+        const uintptr_t target = aResolve(sites251::kAnnouncementCallee);
+        uint8_t* const call = update ? update + sites251::kAnnouncementCall : nullptr;
+        int32_t rel = 0;
+        if (call)
+        {
+            std::memcpy(&rel, call + 1, sizeof(rel));
+        }
+        if (!call || !target || call[0] != 0xE8 || reinterpret_cast<uintptr_t>(call + 5) + rel != target)
+        {
+            Log("byte check FAILED at the announcement call - no segment events");
+            return false;
+        }
+        if (!AttachOne(aResolve, aSdk, aHandle, kHashPlayBlip, kPlayBlipLead251, sizeof(kPlayBlipLead251),
+                       reinterpret_cast<void*>(&PlayBlip), reinterpret_cast<void**>(&g_origPlayBlip), "PlayBlip"))
+        {
+            return false;
+        }
+        if (!HookAnnouncement251(call, target, aAllocate, aWrite))
+        {
+            Log("could not hook the announcement call - idents only");
+            return false;
+        }
+        Log(hooked);
+        return true;
     }
     auto* b = reinterpret_cast<uint8_t*>(aResolve(kHashDoPlayAnnouncement));
     auto* c = reinterpret_cast<uint8_t*>(aResolve(kHashPlayBlip));
@@ -253,8 +333,7 @@ inline bool Hook(uintptr_t (*aResolve)(uint32_t), const RED4ext::v1::Sdk* aSdk, 
                   reinterpret_cast<void*>(&PlayBlip), reinterpret_cast<void**>(&g_origPlayBlip), "PlayBlip");
     if (ok)
     {
-        Log("hooked: announcements and idents on every station, " +
-            std::to_string(sizeof(kScenes) / sizeof(kScenes[0])) + " announcement scenes known");
+        Log(hooked);
     }
     return ok;
 }

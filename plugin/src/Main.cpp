@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Extends the engine's radio station roster so custom stations are real stations.
-// File Version: 1.0.1
+// File Version: 1.1.0
 // Credits: RED4ext by WopsS. AudioXL by DigitalVixen for the plugin shape.
 // ======================================================================================
 //
@@ -37,6 +37,7 @@
 #include "Schedule.hpp"
 #include "Segments.hpp"
 #include "Text.hpp"
+#include "Sites251.hpp"
 #include "Turndown.hpp"
 
 #include <algorithm>
@@ -191,7 +192,7 @@ constexpr int kMaxStations = 26 + kMaxStationMods + 1 + 1;
 // build has, which is every station the game is sure to have.
 int VanillaCount()
 {
-    return radioxl::g_build ? radioxl::g_build->vanillaCount : radioxl::kBuild231.vanillaCount;
+    return radioxl::g_build ? radioxl::g_build->vanillaCount : radioxl::kBuild25.vanillaCount;
 }
 
 // **Two internal ids past the vanilla stations belong to stations outside the roster.**
@@ -209,7 +210,7 @@ struct ReservedSlot
 std::vector<ReservedSlot> Reserved()
 {
     return {
-        {radioxl::g_build ? radioxl::g_build->policeEnum : radioxl::kBuild231.policeEnum, "radio_station_police",
+        {radioxl::g_build ? radioxl::g_build->policeEnum : radioxl::kBuild25.policeEnum, "radio_station_police",
          "Gameplay-Devices-Radio-PoliceStation"},
         {25, "radio_station_kurtz", "Gameplay-Devices-Radio-NoneStation"},  // the game has no Kurtz label key
     };
@@ -669,13 +670,14 @@ std::vector<int32_t> g_position;  // ERadioStationList value -> dial position
 // gives them; each custom station is then inserted before the first station whose frequency is
 // above its own, so a 93.7 lands between 92.9 and 95.2. Two stations on one frequency keep slot
 // order, the vanilla one first, and the tie is logged.
+// A build with no such switch passes null, and the vanilla stations are ordered by their frequencies.
 using DialSwitch = uint32_t (*)(uint32_t);
 
 void BuildDial(DialSwitch aIndexToDial)
 {
     const int vanilla = VanillaCount();
     std::vector<int32_t> order(vanilla, -1);
-    bool permutation = true;
+    bool permutation = aIndexToDial != nullptr;
     for (int32_t i = 0; i < vanilla && permutation; ++i)
     {
         const uint32_t p = aIndexToDial(static_cast<uint32_t>(i));
@@ -690,8 +692,11 @@ void BuildDial(DialSwitch aIndexToDial)
     }
     if (!permutation)
     {
-        Log("the game's dial switch is not a permutation of " + std::to_string(vanilla) +
-            " - the vanilla stations are ordered by the frequency table instead");
+        if (aIndexToDial)
+        {
+            Log("the game's dial switch is not a permutation of " + std::to_string(vanilla) +
+                " - the vanilla stations are ordered by the frequency table instead");
+        }
         for (int32_t i = 0; i < vanilla; ++i)
         {
             order[i] = i;
@@ -881,6 +886,7 @@ struct BoundSite
     std::vector<uint8_t> keep;  // instructions between the cmp and the jump, which leave the flags alone
     std::vector<uint8_t> jcc;   // the jump's opcode: one byte for rel8, two for rel32
     int32_t bound;
+    std::vector<uint8_t> emit = {};  // what the stub runs in place of `keep`, for a keep that cannot be moved
 };
 
 size_t BoundLength(const BoundSite& aSite)
@@ -888,7 +894,7 @@ size_t BoundLength(const BoundSite& aSite)
     return aSite.cmpLen + aSite.keep.size() + aSite.jcc.size() + (aSite.jcc.size() == 1 ? 1 : 4);
 }
 
-constexpr size_t kBoundStubSize = 32;  // per site; the largest stub is 21 bytes
+constexpr size_t kBoundStubSize = 48;  // per site; the largest stub is 33 bytes
 
 // Every bound site of the selected build. A site in a block that was not found is left out, and the
 // checks report the block itself.
@@ -950,7 +956,8 @@ bool BuildBoundStub(uint8_t* aStub, const BoundSite& aSite)
         code.insert(code.end(), p, p + sizeof(aValue));
     };
     push32(aSite.bound);
-    code.insert(code.end(), aSite.keep.begin(), aSite.keep.end());
+    const std::vector<uint8_t>& between = aSite.emit.empty() ? aSite.keep : aSite.emit;
+    code.insert(code.end(), between.begin(), between.end());
 
     const auto base = reinterpret_cast<uintptr_t>(aStub);
     int32_t toTarget = 0, toResume = 0;
@@ -1318,8 +1325,407 @@ const radioxl::Build* SelectBuild(const RosterFunctions& aFn, RosterSites& aSite
     return nullptr;
 }
 
+// What a slot's table entries hold, one entry per ERadioStationList value.
+void FillTables(uint64_t* aTable, uint64_t* aNames, const uint64_t* aRoster, const uint64_t* aNameTable, int aTotal)
+{
+    const int vanilla = VanillaCount();
+    std::memcpy(aTable, aRoster, vanilla * sizeof(uint64_t));
+
+    // The name table holds a LOCALIZATION KEY, not the label itself - every vanilla slot is a
+    // Gameplay-Devices-Radio-RadioStation* key that the UI looks up. Writing raw text here is what
+    // made the station selector fail to match: it compares against a resolved string. So each
+    // station gets a minted key, and the redscript half registers the text against it.
+    std::memcpy(aNames, aNameTable, vanilla * sizeof(uint64_t));
+
+    // The slots between the vanilla stations and the first custom one hold no station: an empty name
+    // never matches one, and the label is the game's own "no station" key.
+    for (int32_t e = vanilla; e < kFirstCustomEnum && e < aTotal; ++e)
+    {
+        aTable[e] = 0;
+        aNames[e] = Fnv1a64("Gameplay-Devices-Radio-NoneStation");
+    }
+    if (kNoStationEnum < aTotal)
+    {
+        aTable[kNoStationEnum] = 0;
+        aNames[kNoStationEnum] = Fnv1a64("Gameplay-Devices-Radio-NoneStation");
+    }
+    for (size_t i = 0; i < g_stations.size(); ++i)
+    {
+        aTable[g_enumOf[i]] = Fnv1a64(g_stations[i].name);
+        aNames[g_enumOf[i]] = Fnv1a64(StationKey(g_stations[i].name));
+    }
+    for (const ReservedSlot& r : Reserved())
+    {
+        if (r.enumValue < aTotal)
+        {
+            aTable[r.enumValue] = Fnv1a64(r.name);
+            aNames[r.enumValue] = Fnv1a64(r.labelKey);
+        }
+    }
+}
+
+// Both tables are filled by startup initialisers. Copying zeroes would erase every station.
+bool TablesFilled(const uint64_t* aRoster, const uint64_t* aNameTable)
+{
+    for (int i = 0; i < VanillaCount(); ++i)
+    {
+        if (aNameTable[i] == 0 || aRoster[i] == 0)
+        {
+            Log(std::string(aNameTable[i] == 0 ? "name table" : "roster") + " slot " + std::to_string(i) +
+                " is empty - too early to patch, abandoned");
+            return false;
+        }
+    }
+    return true;
+}
+
+bool TooManyStations(int aTotal)
+{
+    if (aTotal <= kMaxStations)
+    {
+        return false;
+    }
+    // The shard slot takes one of the custom slots, so station mods get one fewer.
+    Log("too many stations - " + std::to_string(g_stations.size() - 1) + " installed, and " +
+        std::to_string(kMaxStationMods) + " is the ceiling. Nothing patched");
+    return true;
+}
+
+// Logs every slot past the vanilla stations; returns the dial order as text.
+std::string LogSlots(int aTotal)
+{
+    for (size_t i = 0; i < g_stations.size(); ++i)
+    {
+        Log("slot " + std::to_string(g_enumOf[i]) + " (enum " + std::to_string(g_enumOf[i]) + ", internal id " +
+            std::to_string(g_enumOf[i] + 8) + "): " + g_stations[i].name);
+    }
+    for (const ReservedSlot& r : Reserved())
+    {
+        if (r.enumValue < aTotal)
+        {
+            Log("slot " + std::to_string(r.enumValue) + " (internal id " + std::to_string(r.enumValue + 8) +
+                ") reserved for " + r.name);
+        }
+    }
+    std::string dial;
+    for (const int32_t station : g_dial)
+    {
+        dial += (dial.empty() ? "" : " ") + std::to_string(station);
+    }
+    return dial;
+}
+
+// --- game 2.51 (Sites251.hpp) -------------------------------------------------------------------
+
+// The next-station stub for 2.51: BuildStepStub's, with the receiver in r14, the result in ebx and rdx,
+// which holds the image base, kept for the read after it.
+bool BuildStepStub251(uint8_t* aStub, uintptr_t aResume, uint32_t aEnums, uint32_t aDial)
+{
+    const auto base = reinterpret_cast<uintptr_t>(aStub);
+    const uintptr_t position = base + kStepStubTables;
+    const uintptr_t dial = position + aEnums * sizeof(int32_t);
+    int32_t toPosition = 0, toDial = 0, resume = 0;
+    if (!Rel32(base + 0x16, position, toPosition) || !Rel32(base + 0x2B, dial, toDial) ||
+        !Rel32(base + 0x34, aResume, resume))
+    {
+        return false;
+    }
+    uint8_t code[] = {
+        0x52,                          // 00  push rdx
+        0x41, 0x8B, 0x4E, 0x0C,        // 01  mov ecx, [r14+0xc]
+        0x33, 0xC0,                    // 05  xor eax, eax
+        0x81, 0xF9, 0, 0, 0, 0,        // 07  cmp ecx, total
+        0x73, 0x0A,                    // 0D  jae 19
+        0x48, 0x8D, 0x05, 0, 0, 0, 0,  // 0F  lea rax, [rip+position]
+        0x8B, 0x04, 0x88,              // 16  mov eax, [rax+rcx*4]
+        0xFF, 0xC0,                    // 19  inc eax
+        0x33, 0xD2,                    // 1B  xor edx, edx
+        0xB9, 0, 0, 0, 0,              // 1D  mov ecx, total
+        0xF7, 0xF1,                    // 22  div ecx
+        0x48, 0x8D, 0x05, 0, 0, 0, 0,  // 24  lea rax, [rip+dial]
+        0x8B, 0x1C, 0x90,              // 2B  mov ebx, [rax+rdx*4]
+        0x5A,                          // 2E  pop rdx
+        0xE9, 0, 0, 0, 0,              // 2F  jmp resume
+    };
+    static_assert(sizeof(code) <= kStepStubTables);
+    std::memcpy(code + 0x09, &aEnums, sizeof(aEnums));
+    std::memcpy(code + 0x12, &toPosition, sizeof(toPosition));
+    std::memcpy(code + 0x1E, &aDial, sizeof(aDial));
+    std::memcpy(code + 0x27, &toDial, sizeof(toDial));
+    std::memcpy(code + 0x30, &resume, sizeof(resume));
+    std::memcpy(aStub, code, sizeof(code));
+    std::memcpy(reinterpret_cast<void*>(position), g_position.data(), aEnums * sizeof(int32_t));
+    std::memcpy(reinterpret_cast<void*>(dial), g_dial.data(), aDial * sizeof(int32_t));
+    return true;
+}
+
+uint8_t* At251(uint32_t aFunction, size_t aOffset)
+{
+    auto* fn = reinterpret_cast<uint8_t*>(ResolveByHash(aFunction));
+    return fn ? fn + aOffset : nullptr;
+}
+
+bool BoundMatches(const radioxl::sites251::Bound& aBound, const uint8_t* aAt)
+{
+    const uint8_t count = static_cast<uint8_t>(radioxl::kBuild251.vanillaCount - (aBound.last ? 1 : 0));
+    return aAt && std::memcmp(aAt, aBound.cmp, aBound.cmpLen) == 0 && aAt[aBound.cmpLen] == count &&
+           aAt[aBound.cmpLen + 1] == aBound.jcc;
+}
+
+// One site decides whether the 2.51 checks run at all. Its function has a hash on every supported build,
+// and the rest of the list has hashes 2.5 may not know.
+bool LooksLike251()
+{
+    const auto& first = radioxl::sites251::kBounds[0];
+    return BoundMatches(first, At251(first.function, first.offset));
+}
+
+// Every byte the 2.51 patch relies on; empty when all match.
+std::vector<std::string> Check251(const uint64_t* aRoster, const uint64_t* aLabels)
+{
+    namespace s = radioxl::sites251;
+    std::vector<std::string> failures;
+    const auto fail = [&failures](const std::string& aWhat, const uint8_t* aAt)
+    {
+        failures.push_back(aWhat + (aAt ? ": found " + radioxl::diag::Bytes(aAt, 16) : ": the function did not resolve"));
+    };
+    const auto bytes = [&fail](const char* aWhat, uint32_t aFunction, size_t aOffset, const uint8_t* aWant, size_t aLen)
+    {
+        const uint8_t* at = At251(aFunction, aOffset);
+        if (!at || std::memcmp(at, aWant, aLen) != 0)
+        {
+            fail(aWhat, at);
+        }
+    };
+
+    if (!aRoster || !aLabels)
+    {
+        failures.push_back("the station tables did not resolve");
+        return failures;
+    }
+    for (const s::Bound& b : s::kBounds)
+    {
+        const uint8_t* at = At251(b.function, b.offset);
+        if (!BoundMatches(b, at))
+        {
+            fail(b.name, at);
+        }
+    }
+    for (const s::Load& l : s::kLoads)
+    {
+        const uint8_t* at = At251(l.function, l.offset);
+        int32_t rel = 0;
+        if (at)
+        {
+            std::memcpy(&rel, at + sizeof(l.lea), sizeof(rel));
+        }
+        if (!at || std::memcmp(at, l.lea, sizeof(l.lea)) != 0 ||
+            at + 7 + rel != reinterpret_cast<const uint8_t*>(l.labels ? aLabels : aRoster))
+        {
+            fail("table load at " + std::to_string(l.function) + "+" + Hex(l.offset), at);
+        }
+    }
+    const auto* image = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
+    for (const s::BaseRead& r : s::kBaseReads)
+    {
+        const uint8_t* at = At251(r.function, r.offset);
+        int32_t rel = 0;
+        if (at)
+        {
+            std::memcpy(&rel, at + sizeof(r.op), sizeof(rel));
+        }
+        if (!at || std::memcmp(at, r.op, sizeof(r.op)) != 0 ||
+            image + rel != reinterpret_cast<const uint8_t*>(r.labels ? aLabels : aRoster))
+        {
+            fail("table read at " + std::to_string(r.function) + "+" + Hex(r.offset), at);
+        }
+    }
+    for (const s::Modulo& m : s::kModulos)
+    {
+        bytes("label modulo", m.function, m.offset, m.bytes, m.len);
+    }
+
+    constexpr uint8_t jb[] = {0x0F, 0x82};
+    constexpr uint8_t jae[] = {0x0F, 0x83};
+    const uint8_t count = static_cast<uint8_t>(radioxl::kBuild251.vanillaCount);
+    bytes("turn-on cmp", s::kReceiverEnable, s::kOnCmp, s::kCmpStation, sizeof(s::kCmpStation));
+    bytes("turn-on count", s::kReceiverEnable, s::kOnCmp + 5, &count, 1);
+    bytes("turn-on lea", s::kReceiverEnable, s::kOnLea, s::kLeaRbx, sizeof(s::kLeaRbx));
+    bytes("turn-on mov", s::kReceiverEnable, s::kOnMov, s::kMovRcxRdx, sizeof(s::kMovRcxRdx));
+    bytes("turn-on jb", s::kReceiverEnable, s::kOnMov + 3, jb, sizeof(jb));
+    bytes("pick cmp", s::kReceiverEnable, s::kPickCmp, s::kCmpStation, sizeof(s::kCmpStation));
+    bytes("pick count", s::kReceiverEnable, s::kPickCmp + 5, &count, 1);
+    bytes("pick mov", s::kReceiverEnable, s::kPickCmp + 6, s::kRestoreR13, sizeof(s::kRestoreR13));
+    bytes("pick jae", s::kReceiverEnable, s::kPickCmp + 14, jae, sizeof(jae));
+    bytes("next-station step", s::kVehicleSet, s::kStepFrom, s::kStepBytes, sizeof(s::kStepBytes));
+    bytes("next-station end", s::kVehicleSet, s::kStepTo, s::kStepToBytes, sizeof(s::kStepToBytes));
+    return failures;
+}
+
+// Checks every 2.51 site, prepares every byte, then writes. Nothing is written when anything fails before that.
+void PatchRoster251()
+{
+    namespace s = radioxl::sites251;
+    const auto* roster = reinterpret_cast<const uint64_t*>(ResolveByHash(kHashRoster));
+    const auto* labels = reinterpret_cast<const uint64_t*>(ResolveByHash(kHashNameTable));
+    const std::vector<std::string> failures = Check251(roster, labels);
+    if (!failures.empty())
+    {
+        Log("game 2.51's roster code does not match (RED4ext reports game " + GameVersion() + "), " +
+            std::to_string(failures.size()) + " check(s) failed - nothing patched:");
+        for (const std::string& f : failures)
+        {
+            Log("  " + f);
+        }
+        return;
+    }
+    radioxl::g_build = &radioxl::kBuild251;
+    Log("game build 2.51 (RED4ext reports game " + GameVersion() + "): every byte check passed");
+    if (g_stations.empty())
+    {
+        Log("no stations installed - roster left unpatched, " + std::to_string(VanillaCount()) + " vanilla stations");
+        return;
+    }
+    if (!TablesFilled(roster, labels))
+    {
+        return;
+    }
+    AssignEnums(g_stations.size());
+    const int total = g_enumEnd;
+    const int dialCount = VanillaCount() + static_cast<int>(g_stations.size());
+    if (TooManyStations(total))
+    {
+        return;
+    }
+
+    // Beside the image, so a rip-relative read in any of its code and one from its base both reach.
+    const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    auto* table = static_cast<uint64_t*>(AllocateNear(image, 2 * total * sizeof(uint64_t)));
+    const size_t stubSize = StepStubSize(static_cast<size_t>(total), static_cast<size_t>(dialCount));
+    auto* stub = static_cast<uint8_t*>(AllocateNear(image, stubSize));
+    if (!table || !stub)
+    {
+        Log("could not allocate the station tables near the game's code - nothing patched");
+        return;
+    }
+    uint64_t* const names = table + total;
+    FillTables(table, names, roster, labels, total);
+    BuildDial(nullptr);
+
+    struct Write
+    {
+        uint8_t* at;
+        std::vector<uint8_t> bytes;
+    };
+    std::vector<Write> writes;
+    const auto rel32 = [&writes](uint8_t* aAt, uintptr_t aFrom, uintptr_t aTo)
+    {
+        int32_t d = 0;
+        if (!Rel32(aFrom, aTo, d))
+        {
+            return false;
+        }
+        const auto* p = reinterpret_cast<const uint8_t*>(&d);
+        writes.push_back({aAt, std::vector<uint8_t>(p, p + sizeof(d))});
+        return true;
+    };
+
+    bool reach = true;
+    for (const s::Load& l : s::kLoads)
+    {
+        uint8_t* const at = At251(l.function, l.offset);
+        reach = reach && rel32(at + 3, reinterpret_cast<uintptr_t>(at + 7), reinterpret_cast<uintptr_t>(l.labels ? names : table));
+    }
+    for (const s::BaseRead& r : s::kBaseReads)
+    {
+        reach = reach && rel32(At251(r.function, r.offset) + 4, image, reinterpret_cast<uintptr_t>(r.labels ? names : table));
+    }
+    for (const s::Modulo& m : s::kModulos)
+    {
+        writes.push_back({At251(m.function, m.offset), std::vector<uint8_t>(m.len, 0x90)});
+    }
+
+    std::vector<BoundSite> bounds;
+    for (const s::Bound& b : s::kBounds)
+    {
+        bounds.push_back({b.name, At251(b.function, b.offset), static_cast<size_t>(b.cmpLen) + 1, {}, {b.jcc},
+                          b.last ? total - 1 : total});
+    }
+    uint8_t* const on = At251(s::kReceiverEnable, s::kOnCmp);
+    // The roster's lea sits between this compare and its jump: the stub loads the new roster itself.
+    std::vector<uint8_t> loadRoster = {0x48, 0xBB};  // mov rbx, imm64
+    const auto tableAt = reinterpret_cast<uint64_t>(table);
+    const auto* tableBytes = reinterpret_cast<const uint8_t*>(&tableAt);
+    loadRoster.insert(loadRoster.end(), tableBytes, tableBytes + sizeof(tableAt));
+    loadRoster.insert(loadRoster.end(), std::begin(s::kMovRcxRdx), std::end(s::kMovRcxRdx));
+    bounds.push_back({"turn-on", on, 6, std::vector<uint8_t>(on + 6, on + 16), {0x0F, 0x82}, total, loadRoster});
+    bounds.push_back({"turn-on pick", At251(s::kReceiverEnable, s::kPickCmp), 6,
+                      std::vector<uint8_t>(std::begin(s::kRestoreR13), std::end(s::kRestoreR13)), {0x0F, 0x83}, total});
+
+    const size_t boundsSize = bounds.size() * kBoundStubSize;
+    auto* boundStubs = static_cast<uint8_t*>(AllocateNear(image, boundsSize));
+    if (!boundStubs)
+    {
+        Log("could not allocate the bound stubs near the game's code - nothing patched");
+        return;
+    }
+    for (size_t i = 0; reach && i < bounds.size(); ++i)
+    {
+        uint8_t* const at = boundStubs + i * kBoundStubSize;
+        Write w{bounds[i].at, {}};
+        reach = BuildBoundStub(at, bounds[i]) && BoundDetour(bounds[i], at, w.bytes);
+        writes.push_back(std::move(w));
+    }
+
+    uint8_t* const step = At251(s::kVehicleSet, s::kStepFrom);
+    int32_t toStub = 0;
+    reach = reach &&
+            BuildStepStub251(stub, reinterpret_cast<uintptr_t>(At251(s::kVehicleSet, s::kStepTo)),
+                             static_cast<uint32_t>(total), static_cast<uint32_t>(dialCount)) &&
+            Rel32(reinterpret_cast<uintptr_t>(step) + 5, reinterpret_cast<uintptr_t>(stub), toStub);
+    if (!reach)
+    {
+        Log("a station table or stub is out of reach of the game's code - nothing patched");
+        return;
+    }
+    Write detour{step, std::vector<uint8_t>(s::kStepLen, 0x90)};
+    detour.bytes[0] = 0xE9;
+    std::memcpy(detour.bytes.data() + 1, &toStub, sizeof(toStub));
+    writes.push_back(std::move(detour));
+
+    DWORD old = 0;
+    if (!VirtualProtect(stub, stubSize, PAGE_EXECUTE_READ, &old) ||
+        !VirtualProtect(boundStubs, boundsSize, PAGE_EXECUTE_READ, &old))
+    {
+        Log("could not make the stubs executable - nothing patched");
+        return;
+    }
+    FlushInstructionCache(GetCurrentProcess(), stub, stubSize);
+    FlushInstructionCache(GetCurrentProcess(), boundStubs, boundsSize);
+
+    for (const Write& w : writes)
+    {
+        if (!WriteBytes(w.at, w.bytes.data(), w.bytes.size()))
+        {
+            Log("a write failed - the roster may be half patched, restart the game");
+            return;
+        }
+    }
+    g_patched = true;
+    const std::string dial = LogSlots(total);
+    Log("roster patched to " + std::to_string(total) + " stations at " + Hex(tableAt) + ", " +
+        std::to_string(writes.size()) + " sites written, " + std::to_string(bounds.size()) + " bounds detoured to " +
+        Hex(reinterpret_cast<uintptr_t>(boundStubs)) + ", next-station step to " +
+        Hex(reinterpret_cast<uintptr_t>(stub)) + ", dial order " + dial);
+}
+
 void PatchRoster()
 {
+    if (LooksLike251())
+    {
+        PatchRoster251();
+        return;
+    }
     RosterFunctions fn;
     if (!ResolveRoster(fn))
     {
@@ -1351,19 +1757,9 @@ void PatchRoster()
     uint8_t* const receiverOn = sites.receiverOn;
     uint8_t* const vehicleLoadCold = sites.vehicleLoadCold;
 
-    // Both tables are filled by startup initialisers. Copying zeroes would erase every station.
-    for (int i = 0; i < vanilla; ++i)
+    if (!TablesFilled(roster, nameTable))
     {
-        if (nameTable[i] == 0)
-        {
-            Log("name table slot " + std::to_string(i) + " is empty - too early to patch, abandoned");
-            return;
-        }
-        if (roster[i] == 0)
-        {
-            Log("roster slot " + std::to_string(i) + " is empty - too early to patch, abandoned");
-            return;
-        }
+        return;
     }
 
     // The roster runs to the last custom station's enum value, reserved slots included; the dial
@@ -1371,11 +1767,8 @@ void PatchRoster()
     AssignEnums(g_stations.size());
     const int total = g_enumEnd;
     const int dialCount = vanilla + static_cast<int>(g_stations.size());
-    if (total > kMaxStations)
+    if (TooManyStations(total))
     {
-        // The shard slot takes one of the custom slots, so station mods get one fewer.
-        Log("too many stations - " + std::to_string(g_stations.size() - 1) + " installed, and " +
-            std::to_string(kMaxStationMods) + " is the ceiling. Nothing patched");
         return;
     }
     void* fresh = AllocateNear(reinterpret_cast<uintptr_t>(resolve), total * sizeof(uint64_t));
@@ -1470,40 +1863,8 @@ void PatchRoster()
     FlushInstructionCache(GetCurrentProcess(), boundStubs, boundsSize);
 
     auto* table = static_cast<uint64_t*>(fresh);
-    std::memcpy(table, roster, vanilla * sizeof(uint64_t));
-
-    // The name table holds a LOCALIZATION KEY, not the label itself - every vanilla slot is a
-    // Gameplay-Devices-Radio-RadioStation* key that the UI looks up. Writing raw text here is what
-    // made the station selector fail to match: it compares against a resolved string. So each
-    // station gets a minted key, and the redscript half registers the text against it.
     auto* names = static_cast<uint64_t*>(freshNames);
-    std::memcpy(names, nameTable, vanilla * sizeof(uint64_t));
-
-    // The slots between the vanilla stations and the first custom one hold no station: an empty name
-    // never matches one, and the label is the game's own "no station" key.
-    for (int32_t e = vanilla; e < kFirstCustomEnum && e < total; ++e)
-    {
-        table[e] = 0;
-        names[e] = Fnv1a64("Gameplay-Devices-Radio-NoneStation");
-    }
-    if (kNoStationEnum < total)
-    {
-        table[kNoStationEnum] = 0;
-        names[kNoStationEnum] = Fnv1a64("Gameplay-Devices-Radio-NoneStation");
-    }
-    for (size_t i = 0; i < g_stations.size(); ++i)
-    {
-        table[g_enumOf[i]] = Fnv1a64(g_stations[i].name);
-        names[g_enumOf[i]] = Fnv1a64(StationKey(g_stations[i].name));
-    }
-    for (const ReservedSlot& r : Reserved())
-    {
-        if (r.enumValue < total)
-        {
-            table[r.enumValue] = Fnv1a64(r.name);
-            names[r.enumValue] = Fnv1a64(r.labelKey);
-        }
-    }
+    FillTables(table, names, roster, nameTable, total);
 
     // Each table is allocated within reach of ONE reader, and the other reader of the same table
     // is only near it by the layout of this build, so every displacement is range-checked and the
@@ -1561,24 +1922,7 @@ void PatchRoster()
 
     g_patched = true;
     g_receiverOn = receiverOn;
-    for (size_t i = 0; i < g_stations.size(); ++i)
-    {
-        Log("slot " + std::to_string(g_enumOf[i]) + " (enum " + std::to_string(g_enumOf[i]) + ", internal id " +
-            std::to_string(g_enumOf[i] + 8) + "): " + g_stations[i].name);
-    }
-    for (const ReservedSlot& r : Reserved())
-    {
-        if (r.enumValue < total)
-        {
-            Log("slot " + std::to_string(r.enumValue) + " (internal id " + std::to_string(r.enumValue + 8) +
-                ") reserved for " + r.name);
-        }
-    }
-    std::string dial;
-    for (const int32_t station : g_dial)
-    {
-        dial += (dial.empty() ? "" : " ") + std::to_string(station);
-    }
+    const std::string dial = LogSlots(total);
     std::string boundList;
     for (const BoundSite& s : bounds)
     {
@@ -1621,7 +1965,7 @@ void OutString(RED4ext::CString* aOut, const std::string& aText)
 
 // --- segment starts (Segments.hpp): Next takes the oldest into the current one the getters read ---
 
-void RadioXL_SegmentNext(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SegmentNext(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     const bool taken = radioxl::segments::Next();
@@ -1631,7 +1975,7 @@ void RadioXL_SegmentNext(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bo
     }
 }
 
-void RadioXL_SegmentStation(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+void RadioXL_SegmentStation(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (aOut)
@@ -1640,7 +1984,7 @@ void RadioXL_SegmentStation(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame,
     }
 }
 
-void RadioXL_SegmentKind(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_SegmentKind(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (aOut)
@@ -1649,7 +1993,7 @@ void RadioXL_SegmentKind(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, in
     }
 }
 
-void RadioXL_SegmentScene(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_SegmentScene(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     const int32_t i = radioxl::segments::g_current.scene;
@@ -1659,7 +2003,7 @@ void RadioXL_SegmentScene(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, R
     }
 }
 
-void RadioXL_SegmentEntry(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+void RadioXL_SegmentEntry(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (aOut)
@@ -1668,7 +2012,7 @@ void RadioXL_SegmentEntry(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, R
     }
 }
 
-void RadioXL_StationCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_StationCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (aOut)
@@ -1678,7 +2022,7 @@ void RadioXL_StationCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, i
 }
 
 // The shard slot's station index, or -1 when the roster is not patched.
-void RadioXL_ShardSlot(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_ShardSlot(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (!aOut)
@@ -1702,7 +2046,7 @@ void RadioXL_ShardSlot(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int3
 
 // The dial order, for the script-side receivers. -1 when the roster is not patched or the value
 // is off the dial, and the caller falls back to the vanilla maps.
-void RadioXL_DialPosition(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_DialPosition(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t station = -1;
     RED4ext::GetParameter(aFrame, &station);
@@ -1714,7 +2058,7 @@ void RadioXL_DialPosition(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, i
     }
 }
 
-void RadioXL_DialStation(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_DialStation(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t position = -1;
     RED4ext::GetParameter(aFrame, &position);
@@ -1726,7 +2070,7 @@ void RadioXL_DialStation(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, in
     }
 }
 
-void RadioXL_StationName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+void RadioXL_StationName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1738,7 +2082,7 @@ void RadioXL_StationName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RE
     }
 }
 
-void RadioXL_StationKey(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+void RadioXL_StationKey(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1750,7 +2094,7 @@ void RadioXL_StationKey(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED
     }
 }
 
-void RadioXL_StationDisplayName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationDisplayName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1759,7 +2103,7 @@ void RadioXL_StationDisplayName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFr
     OutString(aOut, s ? radioxl::Label(*s) : std::string());
 }
 
-void RadioXL_StationIcon(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationIcon(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1768,7 +2112,7 @@ void RadioXL_StationIcon(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RE
     OutString(aOut, s ? s->icon : std::string());
 }
 
-void RadioXL_StationAtlas(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationAtlas(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1777,7 +2121,7 @@ void RadioXL_StationAtlas(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, R
     OutString(aOut, s ? s->atlas : std::string());
 }
 
-void RadioXL_StationNews(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_StationNews(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1792,7 +2136,7 @@ void RadioXL_StationNews(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bo
 // The level trim for every track of a station, applied through AudioXL's SetGain once the row
 // exists. RegisterSoundEx's own gain argument is stored in the engine's registry entry and never
 // reaches the samples, so it is not the way to set this.
-void RadioXL_StationGain(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, int64_t)
+void RadioXL_StationGain(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1805,14 +2149,14 @@ void RadioXL_StationGain(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, fl
 // One track's own level, multiplied with the station's by script before SetGain. A track the
 // manifest gave no gain answers 1.
 // Equaliser presets, in their sorted order (Flat first).
-void RadioXL_EqPresetCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_EqPresetCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (aOut)
         *aOut = static_cast<int32_t>(radioxl::presets::g_presets.size());
 }
 
-void RadioXL_EqPresetName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_EqPresetName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1822,7 +2166,7 @@ void RadioXL_EqPresetName(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, R
 }
 
 // A preset band's gain in dB with the preset's level trim already applied.
-void RadioXL_EqPresetBand(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, int64_t)
+void RadioXL_EqPresetBand(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t band = -1;
@@ -1836,7 +2180,7 @@ void RadioXL_EqPresetBand(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, f
 
 // Sets the text the game shows for a localization key, under both hash widths; empty text gives
 // the key back to its loaded row. False when the lookup is not hooked.
-void RadioXL_SetText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     RED4ext::CString key;
     RED4ext::CString text;
@@ -1851,7 +2195,7 @@ void RadioXL_SetText(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* 
 
 // Writes a new preset file from nine band gains and reloads the presets; the new preset's index, or
 // -1 (a name a preset cannot have), -2 (the name is taken) or -3 (the file could not be written).
-void RadioXL_SavePreset(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_SavePreset(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     RED4ext::CString name;
     RED4ext::DynArray<int32_t> bands;
@@ -1865,7 +2209,7 @@ void RadioXL_SavePreset(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int
         *aOut = result;
 }
 
-void RadioXL_StationTrackGain(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, int64_t)
+void RadioXL_StationTrackGain(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -1879,7 +2223,7 @@ void RadioXL_StationTrackGain(RED4ext::IScriptable*, RED4ext::CStackFrame* aFram
     }
 }
 
-void RadioXL_StationTrackCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_StationTrackCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1891,7 +2235,7 @@ void RadioXL_StationTrackCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFra
     }
 }
 
-void RadioXL_StationTrack(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+void RadioXL_StationTrack(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -1908,7 +2252,7 @@ void RadioXL_StationTrack(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, R
                 : RED4ext::CName();
 }
 
-void RadioXL_StationTrackLegacy(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+void RadioXL_StationTrackLegacy(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -1925,7 +2269,7 @@ void RadioXL_StationTrackLegacy(RED4ext::IScriptable*, RED4ext::CStackFrame* aFr
                 : RED4ext::CName();
 }
 
-void RadioXL_StationTrackKey(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, int64_t)
+void RadioXL_StationTrackKey(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CName* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -1945,7 +2289,7 @@ void RadioXL_StationTrackKey(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame
 // An absolute path, because AudioXL's RegisterSound takes one and the station mod's folder is the
 // only place the file is known to be. A stream track answers its URL, which AudioXL takes in place of
 // a path.
-void RadioXL_StationTrackFile(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationTrackFile(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -1969,7 +2313,7 @@ void RadioXL_StationTrackFile(RED4ext::IScriptable*, RED4ext::CStackFrame* aFram
 
 // Seconds, from the file's headers: the event table row's duration, which the station schedules
 // its next track against.
-void RadioXL_StationTrackDuration(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, int64_t)
+void RadioXL_StationTrackDuration(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -1986,7 +2330,7 @@ void RadioXL_StationTrackDuration(RED4ext::IScriptable*, RED4ext::CStackFrame* a
 }
 
 // The value a localization row is INDEXED by. A row whose primaryKey is 0 resolves for nothing.
-void RadioXL_StationKeyHash(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, int64_t)
+void RadioXL_StationKeyHash(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -1998,7 +2342,7 @@ void RadioXL_StationKeyHash(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame,
     }
 }
 
-void RadioXL_StationTrackKeyHash(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, int64_t)
+void RadioXL_StationTrackKeyHash(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -2017,7 +2361,7 @@ void RadioXL_StationTrackKeyHash(RED4ext::IScriptable*, RED4ext::CStackFrame* aF
 
 // The 64-bit width of the same key. The game keeps its localization rows sorted by primaryKey and
 // finds one by binary search, and a key is registered under both widths so either resolves.
-void RadioXL_StationKeyHash64(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, int64_t)
+void RadioXL_StationKeyHash64(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -2029,7 +2373,7 @@ void RadioXL_StationKeyHash64(RED4ext::IScriptable*, RED4ext::CStackFrame* aFram
     }
 }
 
-void RadioXL_StationTrackKeyHash64(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, int64_t)
+void RadioXL_StationTrackKeyHash64(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, uint64_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -2047,7 +2391,7 @@ void RadioXL_StationTrackKeyHash64(RED4ext::IScriptable*, RED4ext::CStackFrame* 
 }
 
 // A station ident goes into the station's blips, which the engine schedules between songs itself.
-void RadioXL_StationTrackIsIdent(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_StationTrackIsIdent(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -2061,7 +2405,7 @@ void RadioXL_StationTrackIsIdent(RED4ext::IScriptable*, RED4ext::CStackFrame* aF
     }
 }
 
-void RadioXL_StationTrackTitle(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationTrackTitle(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     int32_t track = -1;
@@ -2077,7 +2421,7 @@ void RadioXL_StationTrackTitle(RED4ext::IScriptable*, RED4ext::CStackFrame* aFra
 // --- the script API's reads ------------------------------------------------------------------
 
 // A station's frequency by its ERadioStationList value, vanilla or custom. -1 when unknown.
-void RadioXL_Frequency(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, int64_t)
+void RadioXL_Frequency(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, const RED4ext::rtti::IType*)
 {
     int32_t station = -1;
     RED4ext::GetParameter(aFrame, &station);
@@ -2098,7 +2442,7 @@ void RadioXL_Frequency(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, floa
 
 // A custom station's ERadioStationList value, -1 past the last. Custom stations skip the enum
 // values the game keeps for the police scanner and Kurtz, so this is the only way to the value.
-void RadioXL_SlotEnum(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_SlotEnum(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t slot = -1;
     RED4ext::GetParameter(aFrame, &slot);
@@ -2111,7 +2455,7 @@ void RadioXL_SlotEnum(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32
 }
 
 // The custom station an ERadioStationList value belongs to, -1 for a vanilla or reserved one.
-void RadioXL_EnumSlot(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_EnumSlot(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     int32_t station = -1;
     RED4ext::GetParameter(aFrame, &station);
@@ -2125,7 +2469,7 @@ void RadioXL_EnumSlot(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32
 
 // One past the highest ERadioStationList value a station has: the bound of a loop over enum values,
 // which is larger than the dial when a reserved slot sits inside it.
-void RadioXL_EnumEnd(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_EnumEnd(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (aOut)
@@ -2135,7 +2479,7 @@ void RadioXL_EnumEnd(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_
 }
 
 // How many stations the game itself has: enum values 0 to this minus one are vanilla.
-void RadioXL_VanillaCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+void RadioXL_VanillaCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     ++aFrame->code;
     if (aOut)
@@ -2145,7 +2489,7 @@ void RadioXL_VanillaCount(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, i
 }
 
 // The folder the station's manifest sits in, which is the station mod's own name for it.
-void RadioXL_StationSource(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationSource(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::GetParameter(aFrame, &index);
@@ -2154,7 +2498,7 @@ void RadioXL_StationSource(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, 
     OutString(aOut, s ? Utf8(std::filesystem::u8path(s->folder).filename()) : std::string());
 }
 
-void RadioXL_StationDescription(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationDescription(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::CString language;
@@ -2165,7 +2509,7 @@ void RadioXL_StationDescription(RED4ext::IScriptable*, RED4ext::CStackFrame* aFr
     OutString(aOut, s ? radioxl::Description(*s, language.c_str()) : std::string());
 }
 
-void RadioXL_StationExtension(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, int64_t)
+void RadioXL_StationExtension(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, RED4ext::CString* aOut, const RED4ext::rtti::IType*)
 {
     int32_t index = -1;
     RED4ext::CString mod;
@@ -2178,7 +2522,7 @@ void RadioXL_StationExtension(RED4ext::IScriptable*, RED4ext::CStackFrame* aFram
 
 // Seconds since the station's current slot began, from the engine's own station clock, vanilla
 // stations included. Negative when the station is not in the manager or the read faulted.
-void RadioXL_StationPosition(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, int64_t)
+void RadioXL_StationPosition(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, float* aOut, const RED4ext::rtti::IType*)
 {
     RED4ext::CName station;
     RED4ext::GetParameter(aFrame, &station);
@@ -2213,7 +2557,7 @@ void PoolNames()
 
 // A switch that lives in Wwise's mix: the "Mute the radio when..." switches 0 combat music, 1 police music,
 // 2 voices, 3 megabuilding music and 4 menus. `mute` true is the game's own behaviour.
-void RadioXL_SetMixSwitch(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetMixSwitch(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     int32_t which = -1;
     bool mute = true;
@@ -2230,7 +2574,7 @@ void RadioXL_SetMixSwitch(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, b
 }
 
 // Script says the pause menu is opening or has closed, ahead of the audio pause it causes.
-void RadioXL_SetPauseMenuOpen(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetPauseMenuOpen(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     bool open = false;
     RED4ext::GetParameter(aFrame, &open);
@@ -2241,7 +2585,7 @@ void RadioXL_SetPauseMenuOpen(RED4ext::IScriptable*, RED4ext::CStackFrame* aFram
 }
 
 // The player radio's boost above the game's own level, in dB (0 to 12).
-void RadioXL_SetMixBoost(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetMixBoost(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     float db = 0.0f;
     RED4ext::GetParameter(aFrame, &db);
@@ -2252,7 +2596,7 @@ void RadioXL_SetMixBoost(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bo
 }
 
 // The player radio's equaliser on or off (the game's own sound).
-void RadioXL_SetEqEnabled(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetEqEnabled(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     bool on = true;
     RED4ext::GetParameter(aFrame, &on);
@@ -2263,7 +2607,7 @@ void RadioXL_SetEqEnabled(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, b
 }
 
 // One equaliser band's gain in dB (0 to 8, 63 Hz to 16 kHz; 0 dB = flat).
-void RadioXL_SetEqBand(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetEqBand(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     int32_t band = -1;
     float db = 0.0f;
@@ -2276,7 +2620,7 @@ void RadioXL_SetEqBand(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool
 }
 
 // A processing stage's threshold (which 0) or output gain (which 1) in dB; stages as RadioXL_SetProcessing.
-void RadioXL_SetProcessingValue(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetProcessingValue(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     int32_t stage = -1;
     int32_t which = -1;
@@ -2291,7 +2635,7 @@ void RadioXL_SetProcessingValue(RED4ext::IScriptable*, RED4ext::CStackFrame* aFr
 }
 
 // A processing stage on or off: 0 the AGC, 1 the peak compressor, 2 the limiter. Off is the game's own sound.
-void RadioXL_SetProcessing(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, int64_t)
+void RadioXL_SetProcessing(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
 {
     int32_t stage = -1;
     bool on = false;
@@ -2527,12 +2871,39 @@ void RegisterNatives()
 }
 } // namespace
 
+// The running game's file version, which RED4ext compares with the one a plugin declares.
+RED4ext::v1::FileVer GameFileVersion()
+{
+    const HMODULE image = GetModuleHandleW(nullptr);
+    const HRSRC found = FindResourceW(image, MAKEINTRESOURCEW(1), MAKEINTRESOURCEW(16));  // RT_VERSION
+    const HGLOBAL loaded = found ? LoadResource(image, found) : nullptr;
+    const auto* data = loaded ? static_cast<const uint8_t*>(LockResource(loaded)) : nullptr;
+    const size_t size = found ? SizeofResource(image, found) : 0;
+    for (size_t i = 0; data && i + sizeof(VS_FIXEDFILEINFO) <= size; i += sizeof(DWORD))
+    {
+        VS_FIXEDFILEINFO info;
+        std::memcpy(&info, data + i, sizeof(info));
+        if (info.dwSignature == 0xFEEF04BD)
+        {
+            return RED4EXT_V1_FILEVER(HIWORD(info.dwFileVersionMS), LOWORD(info.dwFileVersionMS),
+                                      HIWORD(info.dwFileVersionLS), LOWORD(info.dwFileVersionLS));
+        }
+    }
+    return RED4EXT_V1_FILEVER(0, 0, 0, 0);
+}
+
 RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"RadioXL";
     aInfo->author = L"Spuddeh";
-    aInfo->version = RED4EXT_V1_SEMVER(1, 0, 1);
-    aInfo->runtime = RED4EXT_V1_RUNTIME_VERSION_LATEST;
+    aInfo->version = RED4EXT_V1_SEMVER(1, 1, 0);
+    // RED4ext loads a plugin only on the exact version it declares, and this one supports two: 2.5 is
+    // declared on 2.5, and 2.51 everywhere else, so any other game still refuses it.
+    const RED4ext::v1::FileVer game = GameFileVersion();
+    const RED4ext::v1::FileVer v250 = RED4EXT_V1_RUNTIME_VERSION_2_50;
+    const bool is250 = game.major == v250.major && game.minor == v250.minor && game.build == v250.build &&
+                       game.revision == v250.revision;
+    aInfo->runtime = is250 ? v250 : RED4EXT_V1_RUNTIME_VERSION_2_51;
     aInfo->sdk = RED4EXT_V1_SDK_VERSION_CURRENT;
 }
 
@@ -2553,15 +2924,19 @@ RED4EXT_C_EXPORT bool RED4EXT_CALL Main(RED4ext::v1::PluginHandle aHandle,
         AddShardSlot();
         radioxl::text::g_log = &Log;
         radioxl::text::Hook(&ResolveByHash, aSdk, aHandle);
-        radioxl::segments::g_log = &Log;
-        radioxl::segments::Hook(&ResolveByHash, aSdk, aHandle);
         PatchRoster();
+        radioxl::segments::g_log = &Log;
+        radioxl::segments::Hook(&ResolveByHash, &AllocateNear, &WriteBytes, aSdk, aHandle);
         if (g_patched)
         {
             // A car switched on with no station picks from its whole startup list, not only the
             // entries the game's own buffer holds.
             radioxl::startup::g_log = &Log;
-            if (g_receiverOn)
+            if (radioxl::g_build->inlinedRoster)
+            {
+                radioxl::startup::Install251(&ResolveByHash, &AllocateNear, &WriteBytes);
+            }
+            else if (g_receiverOn)
             {
                 radioxl::startup::Install(g_receiverOn, &AllocateNear, &WriteBytes);
             }

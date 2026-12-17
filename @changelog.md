@@ -1,5 +1,21 @@
 # Changelog - RadioXL
 
+## [1.1.0] - 2026-12-18
+
+### Added
+- Game 2.51, from the same DLL as 2.5. 2.51 inlines the name lookups into their callers, so its 24 bounds, 19 table reads,
+  four modulo runs and 15 channel sites are a list of their own (`Sites251.hpp`), each an offset in a function resolved by
+  hash. All are checked before any is written. The next-station step, a car's start pick, the announcement hook and the
+  menu flag have 2.51 versions. `Query` declares the running game's version when it is 2.5 and 2.51 otherwise.
+
+### Changed
+- Builds against RED4ext.SDK a8387fdd, the merge of pull request 241 (after SDK 1.1.0, not in a tagged SDK release). The 2.31 build table is removed.
+
+### Fixed
+- Library cartridges showed station logos at full size, over the names. A logo was fitted only for half a second after it
+  was asked for, and since 1.0.1 it is asked for once, while the Library tab is still hidden. The Library and the shard
+  builder now fit logos for as long as the popup is open.
+
 ## [1.0.1] - 2026-12-07
 
 ### Fixed

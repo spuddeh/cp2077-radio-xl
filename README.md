@@ -72,7 +72,7 @@ You need Visual Studio 2022 (or its Build Tools) with CMake, and a clone of
 pwsh -File plugin\build.ps1 -SdkRepo <path to your RED4ext.SDK clone>
 ```
 
-It builds the plugin for game 2.5 against the SDK commit pinned in `plugin/builds.json`, into
+It builds one plugin for game 2.5 and 2.51 against the SDK commit pinned in `plugin/builds.json`, into
 `red4ext/plugins/RadioXL/`, and keeps its PDB in `symbols/<version>/<game>/`.
 
 ## What's in the repository

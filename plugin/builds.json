@@ -1,6 +1,6 @@
 {
   "name": "RadioXL",
   "builds": [
-    { "game": "2.5",  "sdk": "5246e659d783e5834cc08a90e56c8932c9ed3449", "ship": "red4ext/plugins/RadioXL" }
+    { "game": "2.5-2.51", "sdk": "a8387fdd343564c0d5bf6fe6e0b9d9dc666ba551", "ship": "red4ext/plugins/RadioXL" }
   ]
 }

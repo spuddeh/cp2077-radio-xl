@@ -19,7 +19,7 @@
 //
 //              IN ORDER keeps exactly one entry in the slot's remaining list, the song after the
 //              one playing, so the engine's own pick lands on it.
-// File Version: 1.0.1
+// File Version: 1.1.0
 // Credits: Codeware by psiberx.
 // ======================================================================================
 

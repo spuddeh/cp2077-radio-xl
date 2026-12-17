@@ -11,7 +11,7 @@
 //              root and shown in place of the popup's frame; the Library opens it on a shard (R) or on
 //              a new one (+ NEW), and Back returns to the Library. Every change is saved at once. A
 //              shard left with no songs is deleted when the builder or the popup closes.
-// File Version: 1.0.1
+// File Version: 1.1.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -43,10 +43,9 @@ public class RadioXLBuilderClick extends IScriptable {
 // One logo fitting pass.
 public class RadioXLBuilderFitIcons extends DelayCallback {
   public let builder: wref<RadioXLShardBuilder>;
-  public let tries: Int32;
 
   public func Call() -> Void {
-    if IsDefined(this.builder) { this.builder.FitIcons(this.tries); }
+    if IsDefined(this.builder) { this.builder.FitIcons(); }
   }
 }
 
@@ -103,6 +102,7 @@ public class RadioXLShardBuilder extends IScriptable {
   // The source each cartridge's logo was asked for: a logo is asked for again only when that changes.
   private let m_chipSources: array<Int32>;
   private let m_fitting: Bool;
+  private let m_fitPasses: Int32;
   private let m_sourceBar: wref<inkWidget>;
   private let m_sourceSlider: wref<inkSliderController>;
 
@@ -1449,13 +1449,15 @@ public class RadioXLShardBuilder extends IScriptable {
   }
 
   private func StartFitting() -> Void {
+    this.m_fitPasses = 0;
     if this.m_fitting { return; }
     this.m_fitting = true;
-    this.FitIcons(0);
+    this.FitIcons();
   }
 
-  // A logo loads a frame or more after it is asked for, and its size is known only then.
-  public func FitIcons(tries: Int32) -> Void {
+  // A logo loads a frame or more after it is asked for, and its size is known only then. Nothing says when,
+  // and one can take seconds, so passes go on, less often, until the builder closes.
+  public func FitIcons() -> Void {
     let i: Int32 = 0;
     while i < ArraySize(this.m_chipIcons) {
       let icon: wref<inkImage> = this.m_chipIcons[i];
@@ -1469,14 +1471,14 @@ public class RadioXLShardBuilder extends IScriptable {
       }
       i += 1;
     }
-    if tries >= 10 {
+    this.m_fitPasses += 1;
+    if this.m_fitPasses > 10 && !this.m_checking {
       this.m_fitting = false;
-    } else {
-      let again = new RadioXLBuilderFitIcons();
-      again.builder = this;
-      again.tries = tries + 1;
-      GameInstance.GetDelaySystem(GetGameInstance()).DelayCallback(again, 0.05, false);
+      return;
     }
+    let again = new RadioXLBuilderFitIcons();
+    again.builder = this;
+    GameInstance.GetDelaySystem(GetGameInstance()).DelayCallback(again, this.m_fitPasses > 10 ? 0.15 : 0.05, false);
   }
 
   // The name and count start after the logo box, the same on every cartridge.

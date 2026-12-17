@@ -24,7 +24,7 @@
 //              (SetRadioReceiverStation); the Radioport is tuned through the quick-slots
 //              manager, which takes the DIAL POSITION (SendRadioEvent). Mixing them plays the
 //              wrong station one slot away.
-// File Version: 1.0.1
+// File Version: 1.1.0
 // Credits: psiberx (Codeware), Always My Radio Station by Krakhel (the behaviour)
 // ======================================================================================
 

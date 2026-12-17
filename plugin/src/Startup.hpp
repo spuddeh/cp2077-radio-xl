@@ -22,6 +22,7 @@
 
 #include "Build.hpp"
 #include "Diag.hpp"
+#include "Sites251.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -63,6 +64,27 @@ inline const uint8_t* CallTarget(const uint8_t* aCall)
     return aCall + 5 + rel;
 }
 
+// A name at random from a list; 0 from an empty one.
+inline uint64_t PickFrom(const uint64_t* aNames, size_t aLeft, uint32_t aListed)
+{
+    if (aLeft == 0)
+    {
+        return 0;
+    }
+    g_seed = g_seed * 6364136223846793005ull + 1442695040888963407ull;
+    const size_t index = static_cast<size_t>(g_seed >> 33) % aLeft;
+    Log("entry " + std::to_string(index) + " of " + std::to_string(aLeft) + " (list of " + std::to_string(aListed) + ")");
+    return aNames[index];
+}
+
+// The game's radio manager, or null before its audio system exists.
+inline void* RadioManager()
+{
+    const uintptr_t engine = g_engineVar ? *g_engineVar : 0;
+    const uintptr_t audio = engine && g_build ? *reinterpret_cast<uintptr_t*>(engine + g_build->rootAudioSystem) : 0;
+    return audio ? *reinterpret_cast<void**>(audio + 0xe0) : nullptr;
+}
+
 // The station a car switched on with none set starts on, from its whole list; 0 when none can be.
 inline uint64_t Pick(const uint8_t* aMetadata)
 {
@@ -74,23 +96,13 @@ inline uint64_t Pick(const uint8_t* aMetadata)
     }
     std::vector<uint64_t> names(data, data + size);
     uint64_t* end = names.data() + names.size();
-    const uintptr_t engine = g_engineVar ? *g_engineVar : 0;
-    const uintptr_t audio = engine && g_build ? *reinterpret_cast<uintptr_t*>(engine + g_build->rootAudioSystem) : 0;
-    void* radio = audio ? *reinterpret_cast<void**>(audio + 0xe0) : nullptr;
+    void* radio = RadioManager();
     if (radio && g_activeCount(radio) >= g_limit(radio))
     {
         uint64_t* kept = nullptr;
         end = *g_filter(&kept, names.data(), end, radio);
     }
-    const size_t left = static_cast<size_t>(end - names.data());
-    if (left == 0)
-    {
-        return 0;
-    }
-    g_seed = g_seed * 6364136223846793005ull + 1442695040888963407ull;
-    const size_t index = static_cast<size_t>(g_seed >> 33) % left;
-    Log("entry " + std::to_string(index) + " of " + std::to_string(left) + " (list of " + std::to_string(size) + ")");
-    return names[index];
+    return PickFrom(names.data(), static_cast<size_t>(end - names.data()), size);
 }
 
 using WriteFn = bool (*)(void*, const void*, size_t);
@@ -213,6 +225,101 @@ inline bool Install(uint8_t* aBlock, AllocateFn aAllocate, WriteFn aWrite)
     if (!aWrite(aBlock + kHookAt, patch, sizeof(patch)))
     {
         Log("the jump could not be written - " + std::string(kLeft));
+        return false;
+    }
+    Log("a car switched on with no station picks from its whole list");
+    return true;
+}
+
+// --- game 2.51 -----------------------------------------------------------------------------------
+// The station limit and the filter are written into the block itself, so both are done here.
+
+using StationByNameFn = uint8_t* (*)(void*, uint64_t);
+inline StationByNameFn g_stationByName = nullptr;
+
+inline uint64_t Pick251(const uint64_t* aNames, uint32_t aCount)
+{
+    if (!aNames || aCount == 0)
+    {
+        return 0;
+    }
+    std::vector<uint64_t> names(aNames, aNames + aCount);
+    if (void* radio = RadioManager())
+    {
+        const auto* manager = static_cast<const uint8_t*>(radio);
+        const uint8_t mode = manager[sites251::kLimitMode];
+        const uint32_t limit = mode == 0 ? 3 : mode != 1 ? 1 : manager[sites251::kLimitFlag] != 0 ? 3 : 4;
+        if (g_activeCount(radio) >= limit)
+        {
+            std::erase_if(names,
+                          [radio](uint64_t aName)
+                          {
+                              const uint8_t* station = g_stationByName(radio, aName);
+                              return !station || station[sites251::kStationPlaying] == 0;
+                          });
+        }
+    }
+    return PickFrom(names.data(), names.size(), aCount);
+}
+
+inline bool Install251(uintptr_t (*aResolve)(uint32_t), AllocateFn aAllocate, WriteFn aWrite)
+{
+    namespace s = sites251;
+    constexpr const char* kLeft = " - a car still picks only from the entries the game's buffer holds";
+    auto* block = reinterpret_cast<uint8_t*>(aResolve(s::kReceiverEnable));
+    g_activeCount = reinterpret_cast<CountFn>(aResolve(s::kActiveCount));
+    g_stationByName = reinterpret_cast<StationByNameFn>(aResolve(s::kStationByName));
+    if (!block || !g_activeCount || !g_stationByName ||
+        std::memcmp(block + s::kStartHook, s::kStartHookBytes, sizeof(s::kStartHookBytes)) != 0 ||
+        std::memcmp(block + s::kStartEngine, kEngine, sizeof(kEngine)) != 0 ||
+        std::memcmp(block + s::kStartEngine + 7, s::kStartAudio, sizeof(s::kStartAudio)) != 0 ||
+        std::memcmp(block + s::kStartPicked, s::kStartPickedBytes, sizeof(s::kStartPickedBytes)) != 0)
+    {
+        Log(std::string("byte check FAILED in the turn-on block") + kLeft);
+        diag::Region(&Log, "turn-on block", block, 0x100, 0x180);
+        return false;
+    }
+    int32_t rel = 0;
+    std::memcpy(&rel, block + s::kStartEngine + 3, sizeof(rel));
+    g_engineVar = reinterpret_cast<uintptr_t*>(block + s::kStartEngine + 7 + rel);
+    g_seed = GetTickCount64() | 1;
+
+    // sub rsp,0x20; mov edx,ecx; mov rcx,rax; mov rax,Pick251; call rax; add rsp,0x20; test rax,rax; jz empty;
+    // mov r11,picked; jmp r11; empty: mov r11,pick compare; jmp r11
+    std::vector<uint8_t> stub = {0x48, 0x83, 0xEC, 0x20, 0x8B, 0xD1, 0x48, 0x8B, 0xC8, 0x48, 0xB8};
+    const auto push64 = [&stub](uint64_t aValue)
+    {
+        const auto* p = reinterpret_cast<const uint8_t*>(&aValue);
+        stub.insert(stub.end(), p, p + sizeof(aValue));
+    };
+    push64(reinterpret_cast<uint64_t>(&Pick251));
+    stub.insert(stub.end(), {0xFF, 0xD0, 0x48, 0x83, 0xC4, 0x20, 0x48, 0x85, 0xC0, 0x74, 0x0D, 0x49, 0xBB});
+    push64(reinterpret_cast<uint64_t>(block + s::kStartPicked));
+    stub.insert(stub.end(), {0x41, 0xFF, 0xE3, 0x49, 0xBB});
+    push64(reinterpret_cast<uint64_t>(block + s::kPickCmp));
+    stub.insert(stub.end(), {0x41, 0xFF, 0xE3});
+
+    auto* code = static_cast<uint8_t*>(aAllocate(reinterpret_cast<uintptr_t>(block), stub.size()));
+    DWORD old = 0;
+    if (!code)
+    {
+        Log(std::string("could not place the stub near the block") + kLeft);
+        return false;
+    }
+    std::memcpy(code, stub.data(), stub.size());
+    const int64_t jump = reinterpret_cast<int64_t>(code) - reinterpret_cast<int64_t>(block + s::kStartHook + 5);
+    if (jump > INT32_MAX || jump < INT32_MIN || !VirtualProtect(code, stub.size(), PAGE_EXECUTE_READ, &old))
+    {
+        Log(std::string("the stub is out of reach or could not be made executable") + kLeft);
+        return false;
+    }
+    FlushInstructionCache(GetCurrentProcess(), code, stub.size());
+    uint8_t patch[sizeof(s::kStartHookBytes)] = {0xE9, 0, 0, 0, 0, 0x90, 0x90};
+    const int32_t rel32 = static_cast<int32_t>(jump);
+    std::memcpy(patch + 1, &rel32, sizeof(rel32));
+    if (!aWrite(block + s::kStartHook, patch, sizeof(patch)))
+    {
+        Log(std::string("the jump could not be written") + kLeft);
         return false;
     }
     Log("a car switched on with no station picks from its whole list");

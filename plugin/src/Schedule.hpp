@@ -387,7 +387,7 @@ inline void Fail(const char* aWhat)
 // The tracks not yet picked this cycle on a station, by event name. Empty when the station is not
 // in the manager, when its list is empty, or after a faulted read.
 inline void RadioXL_StationRemaining(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame,
-                                     RED4ext::DynArray<RED4ext::CName>* aOut, int64_t)
+                                     RED4ext::DynArray<RED4ext::CName>* aOut, const RED4ext::rtti::IType*)
 {
     RED4ext::CName station;
     RED4ext::GetParameter(aFrame, &station);
@@ -419,7 +419,7 @@ inline void RadioXL_StationRemaining(RED4ext::IScriptable*, RED4ext::CStackFrame
 // in the manager or after a faulted read. This is the list a quest grows during a session; the
 // cooked resource the catalog was built from is a snapshot.
 inline void RadioXL_StationTracks(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame,
-                                  RED4ext::DynArray<RED4ext::CName>* aOut, int64_t)
+                                  RED4ext::DynArray<RED4ext::CName>* aOut, const RED4ext::rtti::IType*)
 {
     RED4ext::CName station;
     RED4ext::GetParameter(aFrame, &station);
@@ -452,7 +452,7 @@ inline void RadioXL_StationTracks(RED4ext::IScriptable*, RED4ext::CStackFrame* a
 // 2 when the list was refilled and the entry erased, 1 when the entry was erased, 0 when the
 // track was known but not in the list (the pick still counts), -1 for an unknown station or
 // track, or a faulted read.
-inline void RadioXL_StationConsume(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+inline void RadioXL_StationConsume(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     RED4ext::CName station;
     RED4ext::CName track;
@@ -487,7 +487,7 @@ inline void RadioXL_StationConsume(RED4ext::IScriptable*, RED4ext::CStackFrame* 
 // Replaces `station`'s remaining list with `tracks`, in order, and zeroes its pick counter; an empty
 // array clears it so the engine refills from the whole track list on its next pick. The number of
 // entries written, or -1 for a station not in the manager or a faulted write.
-inline void RadioXL_StationSetRemaining(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, int64_t)
+inline void RadioXL_StationSetRemaining(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, int32_t* aOut, const RED4ext::rtti::IType*)
 {
     RED4ext::CName station;
     RED4ext::DynArray<RED4ext::CName> tracks;

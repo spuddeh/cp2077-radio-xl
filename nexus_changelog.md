@@ -1,3 +1,8 @@
+### v1.1.0
+
+- New: Works on game 2.51 as well as 2.5, from one download.
+- Fix: Station logos in the Library no longer cover the station names.
+
 ### v1.0.1
 
 - Fix: Station and shard names in the Library no longer jump or restart their scroll while you move through the songs.

@@ -16,12 +16,14 @@
 //
 // Each site is the 5-byte `cvtsi2ss xmmN, reg` that turns the channel into the RTPC's float. It
 // is replaced by a call to a stub that reads the station id from the register the function keeps
-// it in (r14, r15 or rbp, all preserved across the calls in between), looks the channel up and
+// it in (r14, r15, rbp, rsi or rdi, all preserved across the calls in between), looks the channel up and
 // does the conversion itself. The stub preserves every register and the flags but the target xmm.
 
 #pragma once
 
 #include <Windows.h>
+
+#include "Build.hpp"
 
 #include <cstdint>
 #include <cstring>
@@ -112,14 +114,14 @@ struct Site
     uint8_t modrm;        // its ModRM byte, which names the xmm and the source register
     uint8_t rex;          // its REX byte (0x48 or 0x49)
     Kind kind;
-    uint8_t idReg;        // where the function keeps the station id: 14 = r14, 15 = r15, 5 = rbp
+    uint8_t idReg;        // where the function keeps the station id: 14 = r14, 15 = r15, 5 = rbp, 6 = rsi, 7 = rdi
     uint8_t xmm;          // the xmm the RTPC value goes to
     size_t leaOffset;     // right and left: the `lea` that adds the offset to the id, 0 for mono
     uint8_t lea[3];       // its first bytes, which name the id register
     uint8_t leaLen;
 };
 
-// 2.31. Each function computes mono, then right (id + 0x32), then left (id + 0xdc), and converts
+// 2.5. Each function computes mono, then right (id + 0x32), then left (id + 0xdc), and converts
 // each with the cvtsi2ss below.
 constexpr uint32_t kHashAnnouncement = 2113936565;  // 0x6bb690 audio::RadioStation::HandleAnnouncementVO
 constexpr uint32_t kHashPlaySong = 2091323364;      // 0x6bc5e0 audio::RadioStation::PlaySong
@@ -146,11 +148,31 @@ constexpr Site kSites[] = {
 };
 constexpr size_t kSiteCount = sizeof(kSites) / sizeof(kSites[0]);
 
+// 2.51: the same five functions and conversions, with the id in other registers.
+constexpr Site kSites251[] = {
+    {kHashAnnouncement, "HandleAnnouncementVO mono", 0x185, 0xF0, 0x48, kMono, 7, 6, 0, {}, 0},
+    {kHashAnnouncement, "HandleAnnouncementVO right", 0x1ee, 0xF1, 0x48, kRight, 7, 6, 0x1de, {0x8D, 0x4F}, 2},
+    {kHashAnnouncement, "HandleAnnouncementVO left", 0x253, 0xF1, 0x48, kLeft, 7, 6, 0x240, {0x8D, 0x8F}, 2},
+    {kHashPlaySong, "PlaySong mono", 0x149, 0xF0, 0x48, kMono, 14, 6, 0, {}, 0},
+    {kHashPlaySong, "PlaySong right", 0x1f3, 0xF1, 0x48, kRight, 14, 6, 0x1df, {0x41, 0x8D, 0x4E}, 3},
+    {kHashPlaySong, "PlaySong left", 0x2a6, 0xF1, 0x48, kLeft, 14, 6, 0x28f, {0x41, 0x8D, 0x8E}, 3},
+    {kHashStationInit, "Init mono", 0x15b, 0xF0, 0x48, kMono, 6, 6, 0, {}, 0},
+    {kHashStationInit, "Init right", 0x20a, 0xF1, 0x48, kRight, 6, 6, 0x1f7, {0x8D, 0x4E}, 2},
+    {kHashStationInit, "Init left", 0x2bc, 0xF1, 0x48, kLeft, 6, 6, 0x2a6, {0x8D, 0x8E}, 2},
+    {kHashEmitterParam, "SetBroadcastChannelParam mono", 0x0c4, 0xD5, 0x48, kMono, 5, 2, 0, {}, 0},
+    {kHashEmitterParam, "SetBroadcastChannelParam right", 0x16a, 0xD2, 0x48, kRight, 5, 2, 0x164, {0x8D, 0x55}, 2},
+    {kHashEmitterParam, "SetBroadcastChannelParam left", 0x21b, 0xD2, 0x48, kLeft, 5, 2, 0x212, {0x8D, 0x95}, 2},
+    {kHashEmitterPost, "emitter post mono", 0x169, 0xF0, 0x48, kMono, 14, 6, 0, {}, 0},
+    {kHashEmitterPost, "emitter post right", 0x213, 0xF1, 0x48, kRight, 14, 6, 0x1ff, {0x41, 0x8D, 0x4E}, 3},
+    {kHashEmitterPost, "emitter post left", 0x2c6, 0xF1, 0x48, kLeft, 14, 6, 0x2af, {0x41, 0x8D, 0x8E}, 3},
+};
+static_assert(sizeof(kSites251) == sizeof(kSites));
+
 constexpr size_t kStubSize = 48;
 
 //   pushfq
 //   push rax
-//   mov  eax, <id>              44 89 F0 (r14d) | 44 89 F8 (r15d) | 89 E8 (ebp)
+//   mov  eax, <id>              44 89 F0 (r14d) | 44 89 F8 (r15d) | 89 E8 (ebp) | 89 F0 (esi) | 89 F8 (edi)
 //   cmp  eax, kIds - 1
 //   ja   formula
 //   push rcx
@@ -180,7 +202,7 @@ inline size_t BuildStub(uint8_t* aOut, const Site& aSite)
     }
     else
     {
-        *p++ = 0x89; *p++ = 0xE8;
+        *p++ = 0x89; *p++ = static_cast<uint8_t>(0xC0 | (aSite.idReg << 3));
     }
     *p++ = 0x3D;
     const int32_t lastId = kIds - 1;
@@ -214,10 +236,11 @@ using WriteFn = bool (*)(void*, const void*, size_t);
 // leaves the game on the formula.
 inline bool Patch(ResolveFn aResolve, AllocateFn aAllocate, WriteFn aWrite)
 {
+    const Site* const sites = g_build && g_build->inlinedRoster ? kSites251 : kSites;
     uint8_t* at[kSiteCount] = {};
     for (size_t i = 0; i < kSiteCount; ++i)
     {
-        const Site& s = kSites[i];
+        const Site& s = sites[i];
         const auto fn = reinterpret_cast<uint8_t*>(aResolve(s.hash));
         if (!fn)
         {
@@ -244,11 +267,11 @@ inline bool Patch(ResolveFn aResolve, AllocateFn aAllocate, WriteFn aWrite)
     for (size_t i = 0; i < kSiteCount; ++i)
     {
         uint8_t* stub = block + i * kStubSize;
-        BuildStub(stub, kSites[i]);
+        BuildStub(stub, sites[i]);
         const int64_t d = reinterpret_cast<int64_t>(stub) - reinterpret_cast<int64_t>(at[i] + 5);
         if (d > INT32_MAX || d < INT32_MIN)
         {
-            Log(std::string("the stub for ") + kSites[i].what + " is out of reach - channels left on the formula");
+            Log(std::string("the stub for ") + sites[i].what + " is out of reach - channels left on the formula");
             return false;
         }
         const int32_t rel = static_cast<int32_t>(d);
@@ -267,7 +290,7 @@ inline bool Patch(ResolveFn aResolve, AllocateFn aAllocate, WriteFn aWrite)
     {
         if (!aWrite(at[i], call[i], sizeof(call[i])))
         {
-            Log(std::string("a write failed at ") + kSites[i].what + " - restart the game");
+            Log(std::string("a write failed at ") + sites[i].what + " - restart the game");
             return false;
         }
     }

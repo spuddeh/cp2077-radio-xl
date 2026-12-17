@@ -19,8 +19,8 @@ RadioXL is a framework. On its own it gives you the equalizer, shards and its se
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/1511]redscript[/url][/*]
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/7780]Codeware[/url][/*]
 [*][url=https://www.nexusmods.com/cyberpunk2077/mods/4197]TweakXL[/url][/*]
-[*][url=https://www.nexusmods.com/cyberpunk2077/mods/33442]AudioXL[/url] 0.9.0 or later on game 2.5[/*]
-[*]Game version 2.5. On game 2.31, use RadioXL 0.10.0 and its 2.31 compatibility file, under Old files on the Files tab.[/*]
+[*][url=https://www.nexusmods.com/cyberpunk2077/mods/33442]AudioXL[/url] 0.9.0 or later on game 2.5, 0.12.0 or later on game 2.51[/*]
+[*]Game version 2.5 or 2.51. On game 2.31, use RadioXL 0.10.0 and its 2.31 compatibility file, under Old files on the Files tab.[/*]
 [/list]
 Optional:
 [list]
