@@ -17,7 +17,7 @@
 //              player who wants the two radios on different keys. Every key can carry a modifier,
 //              so one key can serve two actions: F3 alone for the next song and Shift+F3 for the
 //              next station.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: DigitalVixen (RCF)
 // ======================================================================================
 
@@ -44,6 +44,8 @@ public enum RadioXLAction {
   UiRename = 14,
   UiDelete = 15,
   UiBack = 16,
+  RepeatSong = 17,
+  UiRepeat = 18,
 }
 
 // Which set a key belongs to. Main serves both radios; Radioport is the optional second set.
@@ -102,6 +104,9 @@ public class RadioXLControls extends ScriptableService {
   // previous, never a random pick, never on a traffic list.
   private let m_hidden: array<CName>;
 
+  // Custom stations kept off traffic cars, by event name.
+  private let m_offTraffic: array<CName>;
+
   private let m_binds: array<ref<RadioXLBind>>;
 
   public final static func Get() -> ref<RadioXLControls> {
@@ -122,6 +127,7 @@ public class RadioXLControls extends ScriptableService {
     this.AddBind("RadioXL_showPopupKey", RadioXLBindSet.Main, RadioXLAction.ShowPopup, EInputKey.IK_None);
     this.AddBind("RadioXL_neverKey", RadioXLBindSet.Main, RadioXLAction.NeverAgain, EInputKey.IK_None);
     this.AddBind("RadioXL_myStationKey", RadioXLBindSet.Main, RadioXLAction.MyStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_repeatKey", RadioXLBindSet.Main, RadioXLAction.RepeatSong, EInputKey.IK_None);
     this.AddBind("RadioXL_pocketNextKey", RadioXLBindSet.Radioport, RadioXLAction.NextSong, EInputKey.IK_F3);
     this.AddBind("RadioXL_pocketPreviousKey", RadioXLBindSet.Radioport, RadioXLAction.PreviousSong, EInputKey.IK_F2);
     this.AddBind("RadioXL_pocketNextStationKey", RadioXLBindSet.Radioport, RadioXLAction.NextStation, EInputKey.IK_None);
@@ -129,6 +135,7 @@ public class RadioXLControls extends ScriptableService {
     this.AddBind("RadioXL_pocketShowPopupKey", RadioXLBindSet.Radioport, RadioXLAction.ShowPopup, EInputKey.IK_None);
     this.AddBind("RadioXL_pocketNeverKey", RadioXLBindSet.Radioport, RadioXLAction.NeverAgain, EInputKey.IK_None);
     this.AddBind("RadioXL_pocketMyStationKey", RadioXLBindSet.Radioport, RadioXLAction.MyStation, EInputKey.IK_None);
+    this.AddBind("RadioXL_pocketRepeatKey", RadioXLBindSet.Radioport, RadioXLAction.RepeatSong, EInputKey.IK_None);
     this.AddBind("RadioXL_uiPreviousTabKey", RadioXLBindSet.Popup, RadioXLAction.UiPreviousTab, EInputKey.IK_None);
     this.AddBind("RadioXL_uiNextTabKey", RadioXLBindSet.Popup, RadioXLAction.UiNextTab, EInputKey.IK_None);
     this.AddBind("RadioXL_uiPreviousColumnKey", RadioXLBindSet.Popup, RadioXLAction.UiPreviousColumn, EInputKey.IK_None);
@@ -138,6 +145,7 @@ public class RadioXLControls extends ScriptableService {
     this.AddBind("RadioXL_uiAddKey", RadioXLBindSet.Popup, RadioXLAction.UiAdd, EInputKey.IK_None);
     this.AddBind("RadioXL_uiRenameKey", RadioXLBindSet.Popup, RadioXLAction.UiRename, EInputKey.IK_None);
     this.AddBind("RadioXL_uiDeleteKey", RadioXLBindSet.Popup, RadioXLAction.UiDelete, EInputKey.IK_None);
+    this.AddBind("RadioXL_uiRepeatKey", RadioXLBindSet.Popup, RadioXLAction.UiRepeat, EInputKey.IK_None);
     this.AddBind("RadioXL_uiBackKey", RadioXLBindSet.Popup, RadioXLAction.UiBack, EInputKey.IK_None);
   }
 
@@ -218,6 +226,21 @@ public class RadioXLControls extends ScriptableService {
       ArrayPush(this.m_hidden, station);
     } else {
       ArrayRemove(this.m_hidden, station);
+    }
+    return true;
+  }
+
+  public func IsStationOnTraffic(station: CName) -> Bool {
+    return !ArrayContains(this.m_offTraffic, station);
+  }
+
+  // True when the value changed.
+  public func SetStationOnTraffic(station: CName, on: Bool) -> Bool {
+    if !IsNameValid(station) || Equals(on, this.IsStationOnTraffic(station)) { return false; }
+    if on {
+      ArrayRemove(this.m_offTraffic, station);
+    } else {
+      ArrayPush(this.m_offTraffic, station);
     }
     return true;
   }

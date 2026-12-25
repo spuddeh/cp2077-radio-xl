@@ -8,6 +8,8 @@ export interface ManifestInput {
   news: boolean
   /** Written only when on: the plugin then adds songs dropped into the station's folder at each launch. */
   addUnlistedFiles: boolean
+  /** Written only when on. The station then has no frequency, and none is written. */
+  shardsOnly: boolean
   gain: number
   /** The description in every language, or the `en-us` one when others are carried. */
   description: string
@@ -72,19 +74,20 @@ export interface Fault {
 }
 
 /** The label the game shows: the frequency, then the name, as the plugin composes it; the name alone when the frequency is hidden. */
-export function displayName(s: Pick<ManifestInput, 'frequency' | 'showFrequency' | 'stationName'>): string {
-  return [s.showFrequency ? s.frequency.trim() : '', s.stationName.trim()].filter(Boolean).join(' ')
+export function displayName(s: Pick<ManifestInput, 'frequency' | 'showFrequency' | 'shardsOnly' | 'stationName'>): string {
+  return [s.showFrequency && !s.shardsOnly ? s.frequency.trim() : '', s.stationName.trim()].filter(Boolean).join(' ')
 }
 
 /** The station.json the plugin reads. Keys at their defaults are left out. */
 export function buildManifest(s: ManifestInput): Record<string, unknown> {
   const m: Record<string, unknown> = { name: s.cname }
   const frequency = Number.parseFloat(s.frequency.trim())
-  if (Number.isFinite(frequency)) m.frequency = frequency
+  if (Number.isFinite(frequency) && !s.shardsOnly) m.frequency = frequency
   const name = s.stationName.trim().replace(/\s+/g, ' ')
   if (name) m.displayName = name
-  if (!s.showFrequency) m.showFrequency = false
-  if (s.news && !s.tracks.some((t) => t.url)) m.news = true
+  if (s.shardsOnly) m.shardsOnly = true
+  if (!s.showFrequency && !s.shardsOnly) m.showFrequency = false
+  if (s.news && !s.shardsOnly && !s.tracks.some((t) => t.url)) m.news = true
   if (s.addUnlistedFiles) m.addUnlistedFiles = true
   if (Math.abs(s.gain - 1) >= 0.005) m.gain = Math.round(s.gain * 100) / 100
   const description = s.description.trim()
@@ -120,7 +123,7 @@ export function checkManifest(s: ManifestInput): Fault[] {
   else if (!/^[A-Za-z0-9_]+$/.test(s.cname))
     faults.push({ field: 'cname', message: 'Letters, digits and underscores only.' })
   const frequency = s.frequency.trim()
-  if (!/^\d{2,3}(\.\d{1,2})?$/.test(frequency) || Number.parseFloat(frequency) < 10)
+  if (!s.shardsOnly && (!/^\d{2,3}(\.\d{1,2})?$/.test(frequency) || Number.parseFloat(frequency) < 10))
     faults.push({ field: 'frequency', message: 'A station needs a frequency from 10 to 999, such as 90.5. It decides the place on the dial, and RadioXL refuses a station without one.' })
   // The label is "<frequency> <name>", the same for every station, so the name is the name alone.
   const name = s.stationName.trim().replace(/\s+/g, ' ')
@@ -129,7 +132,7 @@ export function checkManifest(s: ManifestInput): Fault[] {
     faults.push({ field: 'stationName', message: 'The name starts with a number. The frequency has its own field; the name is the name alone.' })
   else if (/(^|\s)\d{2,3}(\.\d+)?$/.test(name))
     faults.push({ field: 'stationName', message: 'The name ends with a number. The frequency has its own field.' })
-  else if (frequency && name.includes(frequency))
+  else if (!s.shardsOnly && frequency && name.includes(frequency))
     faults.push({ field: 'stationName', message: 'The name contains the frequency. The label shows it in front already.' })
   if (s.tracks.length === 0) faults.push({ field: 'tracks', message: 'A station needs at least one song.' })
   if (characters(s.description.trim()) > DESCRIPTION_MAX)
@@ -141,6 +144,8 @@ export function checkManifest(s: ManifestInput): Fault[] {
     faults.push({ field: 'tracks', message: `No audio for ${missing.map((t) => t.file).join(', ')}. Remove the track or open the station with its files.` })
   if (s.tracks.some((t) => t.url) && s.tracks.length > 1)
     faults.push({ field: 'tracks', message: 'A station with a stream plays that stream only; remove the other tracks.' })
+  if (s.shardsOnly && s.tracks.some((t) => t.url))
+    faults.push({ field: 'tracks', message: 'A stream cannot be for shards only. A shard holds audio files.' })
   // A station opened or converted can carry a track the form would not have made.
   const badUrl = s.tracks.filter((t) => t.url && !/^https?:\/\//i.test(t.url))
   if (badUrl.length)

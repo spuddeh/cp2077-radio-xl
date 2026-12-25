@@ -14,12 +14,12 @@
 //              the object the engine's station reads. The remaining list is cleared BEFORE the
 //              write: entries left from the old list are indices, and they would name arbitrary
 //              songs in the new one. All songs is what the slot holds when nothing else is
-//              slotted; picking another station on the same radio ejects the shard and puts All
-//              songs back.
+//              slotted. The slot keeps its shard while the radio is on other stations, so going
+//              back to it plays that shard; only slotting another, All songs or a delete takes it out.
 //
 //              IN ORDER keeps exactly one entry in the slot's remaining list, the song after the
 //              one playing, so the engine's own pick lands on it.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: Codeware by psiberx.
 // ======================================================================================
 
@@ -93,11 +93,11 @@ public class RadioXLShardRename extends DelayCallback {
 }
 
 public class RadioXLShards extends ScriptableService {
-  // The radio the last station change was heard on: a station change on the SAME radio ejects.
-  private let m_kind: RadioXLReceiverKind;
   // The songs written into the slot, in the order written.
   private let m_written: array<CName>;
   private let m_listening: Bool;
+  // The slot could not be written at the session start, because the audio metadata was not loaded yet.
+  private let m_late: Bool;
 
   // The slot's name as every UI shows it: the shard slotted, or All songs. Kept here so the localization
   // package, which builds while the translations are being collected, never has to look a text up.
@@ -146,12 +146,19 @@ public class RadioXLShards extends ScriptableService {
     if !this.m_listening {
       this.m_listening = true;
       let cs = GameInstance.GetCallbackSystem();
-      cs.RegisterCallback(n"RadioXL/StationChanged", this, n"OnStationChanged");
+      cs.RegisterCallback(n"RadioXL/Ready", this, n"OnCatalogReady");
       cs.RegisterCallback(n"RadioXL/SongChanged", this, n"OnSongChanged");
       cs.RegisterCallback(n"RadioXL/SongStateChanged", this, n"OnSongStateChanged");
       cs.RegisterCallback(n"RadioXL/CatalogRefreshed", this, n"OnCatalogRefreshed");
     }
     // Load registered All songs unfiltered; the slotted shard and the player's filters go on now.
+    this.m_late = !this.Apply(false);
+  }
+
+  // The catalog has built. When that is after this service's own session start, the slot is written now.
+  private cb func OnCatalogReady(e: ref<RadioXLReadyEvent>) {
+    if !this.m_late { return; }
+    this.m_late = false;
     this.Apply(false);
   }
 
@@ -264,6 +271,9 @@ public class RadioXLShards extends ScriptableService {
       RadioXLLog("shard slot: the slot's metadata entry is not loaded - nothing written");
       return false;
     }
+    // Another list in the slot is another choice of music, so a repeating song does not carry over.
+    let repeat = RadioXLRepeat.Get();
+    if IsDefined(repeat) && repeat.Holds(station) { repeat.Stop(); }
     let empty: array<CName>;
     RadioXL_StationSetRemaining(station, empty);
     entry.tracks = songs;
@@ -367,15 +377,6 @@ public class RadioXLShards extends ScriptableService {
 
   // --- following the radio ------------------------------------------------------------------------
 
-  private cb func OnStationChanged(e: ref<RadioXLStationChangedEvent>) {
-    let sameRadio: Bool = Equals(e.Receiver(), this.m_kind);
-    this.m_kind = e.Receiver();
-    let slot: CName = this.Station();
-    if sameRadio && Equals(e.Previous(), slot) && NotEquals(e.Station(), slot) {
-      this.Eject();
-    }
-  }
-
   // In order: the song after the one that started is the only one left to pick.
   private cb func OnSongChanged(e: ref<RadioXLSongChangedEvent>) {
     if !Equals(e.Station(), this.Station()) || !this.IsOrdered(this.Slotted()) { return; }
@@ -388,7 +389,7 @@ public class RadioXLShards extends ScriptableService {
     if n == 0 || i < 0 { return; }
     let next: array<CName>;
     ArrayPush(next, this.m_written[(i + 1) % n]);
-    RadioXL_StationSetRemaining(this.Station(), next);
+    RadioXLRepeat.SetRemaining(this.Station(), next);
   }
 
   // A song switched off while the slot holds it leaves the remaining list only; the list itself is
@@ -400,10 +401,10 @@ public class RadioXLShards extends ScriptableService {
     let owner = IsDefined(catalog) ? catalog.Owner(e.Track()) : null;
     if !IsDefined(owner) || !IsDefined(deck) || deck.CanPlay(GetGameInstance(), catalog.Track(owner, e.Track())) { return; }
     let station: CName = this.Station();
-    let remaining: array<CName> = RadioXL_StationRemaining(station);
+    let remaining: array<CName> = RadioXLRepeat.Remaining(station);
     if !ArrayContains(remaining, e.Track()) { return; }
     ArrayRemove(remaining, e.Track());
-    RadioXL_StationSetRemaining(station, remaining);
+    RadioXLRepeat.SetRemaining(station, remaining);
     RadioXLLog(s"shard slot: \(e.Track()) switched off, out of the remaining list");
   }
 

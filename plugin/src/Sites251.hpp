@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Where game 2.51 reads the station roster, the label table and their length.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // ======================================================================================
 //
 // Every site is an offset inside a function RED4ext resolves by hash. 2.51 has no separate name -> index

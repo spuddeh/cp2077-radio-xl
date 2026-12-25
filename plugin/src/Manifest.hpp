@@ -63,12 +63,13 @@ struct Track
 struct Station
 {
     std::string name;          // the station CName, e.g. radio_station_20_tool
-    float frequency = -1.0f;   // the station's place on the dial, e.g. 104.9; always set once a manifest is accepted
+    float frequency = -1.0f;   // the station's place on the dial, e.g. 104.9; set once a manifest is accepted, unless shardsOnly
     std::string displayName;   // the station's name alone, plain text; the label shown is Label()
     bool showFrequency = true; // whether the label carries the frequency in front of the name
     std::string icon;          // an inkatlas part name, a UIIcon record name, or empty for the framework's glyph
     std::string atlas;         // the inkatlas resource holding that part, or empty for the framework's
     bool news = false;         // Stanley's news and greetings may reach the station
+    bool shardsOnly = false;   // its songs are for shards and All songs; no radio tunes it and it has no frequency
     bool addUnlistedFiles = false; // audio in the folder that `tracks` does not list is added at load
     float gain = kDefaultGain; // level trim applied to every track's samples, 0..kMaxGain; see RadioXL_StationGain
     std::vector<Track> tracks;
@@ -327,7 +328,7 @@ inline bool ReadManifest(std::string_view aText, const std::string& aWhere, Stat
     };
 
     unknownKeys(root, {"name", "frequency", "displayName", "showFrequency", "icon", "atlas", "news", "gain", "tracks",
-                       "description", "extensions", "addUnlistedFiles"}, "manifest");
+                       "description", "extensions", "addUnlistedFiles", "shardsOnly"}, "manifest");
 
     if (const JsonValue* name = expect(root, "name", JsonValue::Kind::String, true))
     {
@@ -388,6 +389,10 @@ inline bool ReadManifest(std::string_view aText, const std::string& aWhere, Stat
     if (const JsonValue* add = expect(root, "addUnlistedFiles", JsonValue::Kind::Bool, false))
     {
         aOut.addUnlistedFiles = add->boolean;
+    }
+    if (const JsonValue* only = expect(root, "shardsOnly", JsonValue::Kind::Bool, false))
+    {
+        aOut.shardsOnly = only->boolean;
     }
     if (const JsonValue* show = expect(root, "showFrequency", JsonValue::Kind::Bool, false))
     {
@@ -522,10 +527,16 @@ inline bool ReadManifest(std::string_view aText, const std::string& aWhere, Stat
         {
             fail(tracks->line, "every track is an ident - a station needs at least one song");
         }
+        // A stream has no end, so a shard cannot hold it and nothing would ever play it.
+        const bool stream = std::any_of(aOut.tracks.begin(), aOut.tracks.end(), [](const Track& t) { return !t.url.empty(); });
+        if (aOut.shardsOnly && stream)
+        {
+            fail(tracks->line, "a \"shardsOnly\" station cannot stream - a shard holds audio files only");
+        }
     }
 
     // The frequency places the station and the name is the name alone; the label is composed
-    // from the two. Both are required, and a name that carries a frequency is refused, so every
+    // from the two. Both are required, except that a shards-only station needs no frequency, and a name that carries a frequency is refused, so every
     // station reads the same way on the dial. Checked last, so an earlier fault is the first logged.
     {
         const JsonValue* frequency = expect(root, "frequency", JsonValue::Kind::Number, false);
@@ -540,7 +551,7 @@ inline bool ReadManifest(std::string_view aText, const std::string& aWhere, Stat
                 aOut.frequency = static_cast<float>(frequency->number);
             }
         }
-        else
+        else if (!aOut.shardsOnly)
         {
             fail(root.line, "\"frequency\" is missing - the number that places the station on the dial, e.g. 104.9");
         }
@@ -570,6 +581,11 @@ inline bool ReadManifest(std::string_view aText, const std::string& aWhere, Stat
                     fail(displayName->line, "\"displayName\" contains the frequency - the label shows it in front already");
                 }
             }
+        }
+        // It has no place on the dial, so a frequency given anyway is not used.
+        if (aOut.shardsOnly)
+        {
+            aOut.frequency = -1.0f;
         }
     }
 

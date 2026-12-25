@@ -203,6 +203,11 @@
   station but streams), songs with a checkbox each, and the shard in play order. Add, remove, reorder, play
   order, rename and delete (after a confirmation), with keys, mouse and pad. A shard left empty is deleted.
 
+- Repeat (#40): one song on the station playing starts again each time it ends. A bindable key, and a button in the
+  Library and on the Radioport tab. Ends at a station change, a shard slotted or a load. No idents meanwhile.
+- `"shardsOnly": true` in `station.json` (#41): the songs are for shards and All songs, and no radio plays the station.
+- "Traffic cars can play this station" (#42), a switch per custom station on the Stations tab.
+
 ## Planned
 
 - Mute news only, leaving the rest of the DJ talk: the announcement graph names its scenes, so a

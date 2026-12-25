@@ -31,7 +31,7 @@ writing or checking a station by hand.
 | Field | Needed | What it does |
 | --- | --- | --- |
 | `name` | Required | The station's ID: letters, digits and underscores. It has to be different from every other installed station, so give it your own prefix. |
-| `frequency` | Required | Where the station sits on the dial, from 10 to 999: `104.9`. See [The frequency and the name](#the-frequency-and-the-name). |
+| `frequency` | Required, except with `shardsOnly` | Where the station sits on the dial, from 10 to 999: `104.9`. See [The frequency and the name](#the-frequency-and-the-name). |
 | `displayName` | Required | The station's name, without the frequency. The game shows them together: `104.9 Your Station`. |
 | `tracks` | Required | The songs, idents or stream, as a list. It can't be empty. |
 | `tracks[].file` | | An audio file, relative to this folder. |
@@ -44,6 +44,7 @@ writing or checking a station by hand.
 | `atlas` | Optional | The inkatlas holding that part, as a path with no `base\`: `mymod\gui\icons.inkatlas`. Needed when `icon` is a part name. |
 | `news` | Optional | `true` lets Stanley's bulletins and greetings and N54 News reach the station. Off by default. See [News](#news). |
 | `showFrequency` | Optional | `false` shows the name alone as the station's label. The frequency still places it on the dial. |
+| `shardsOnly` | Optional | `true` gives the songs to shards and no radio. See [Songs for shards only](#songs-for-shards-only). Needs RadioXL 1.2.0. |
 | `addUnlistedFiles` | Optional | `true` adds audio files you drop in the folder at each launch, and drops listed ones that are gone. See [Adding songs by dropping them in](#adding-songs-by-dropping-them-in). |
 | `description` | Optional | A few sentences about the station, up to 1000 characters, for other mods to read. RadioXL doesn't show it. One text, or one per language: `{ "en-us": "...", "de-de": "..." }`. A missing language gets the plain text, or else `en-us`. |
 | `extensions` | Optional | Data for another mod, under that mod's name: `{ "SomeMod": { ... } }`. RadioXL passes it on as written and reads none of it. |
@@ -66,6 +67,23 @@ optional key shows up there. A typo in a required key skips the station as missi
 **A station name another installed mod already uses is skipped**, and the log says which mod has it.
 
 **A track whose file is missing is left out**, so the station is shorter than its `tracks`. The log names each one.
+
+## Songs for shards only
+
+`"shardsOnly": true` makes a pack of songs rather than a station. The songs are in the shard builder, under the
+pack's name, and in All songs. The pack itself is on no radio: not the station list, not a car's or a world radio's,
+and not traffic's.
+
+```json
+{
+  "name": "radio_station_yourpack",
+  "displayName": "Your Pack",
+  "shardsOnly": true,
+  "tracks": [ { "file": "audio/first.mp3", "title": "Artist - First Song" } ]
+}
+```
+
+It needs no `frequency`. It can't be a stream, because a shard holds audio files only. RadioXL before 1.2.0 skips it.
 
 ## The frequency and the name
 

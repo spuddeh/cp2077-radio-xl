@@ -179,6 +179,7 @@ export async function importRadioExt(entries: Entry[], metaPath?: string): Promi
     tracks,
     extras,
     addUnlistedFiles: false,
+    shardsOnly: false,
     unlisted: [],
     notes,
   }

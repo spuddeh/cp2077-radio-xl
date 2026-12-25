@@ -3,7 +3,7 @@
 // Author: Spuddeh
 // Description: Puts custom stations among the random picks: traffic car radios and world radios
 //              set to start on a random station.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // ======================================================================================
 //
 // A traffic car picks its station from its own vehicle metadata's `matchingStartupRadioStations`
@@ -91,21 +91,21 @@ public class RadioXLTraffic extends ScriptableService {
     this.Apply();
   }
 
-  // The custom stations a random pick may land on, as slots: none that are hidden.
+  // The custom stations a random pick may land on, as slots: none that are off the dial.
   public func Candidates() -> array<Int32> {
     let slots: array<Int32>;
     for slot in this.m_files {
-      if !RadioXLHidden.IsHiddenName(RadioXL_StationName(slot)) { ArrayPush(slots, slot); }
+      if !RadioXLHidden.IsOffDial(RadioXL_StationName(slot)) { ArrayPush(slots, slot); }
     }
     if this.m_allowStreams {
       for slot in this.m_streams {
-        if !RadioXLHidden.IsHiddenName(RadioXL_StationName(slot)) { ArrayPush(slots, slot); }
+        if !RadioXLHidden.IsOffDial(RadioXL_StationName(slot)) { ArrayPush(slots, slot); }
       }
     }
     return slots;
   }
 
-  // The hidden stations changed.
+  // The hidden stations, or the stations kept off traffic, changed.
   public func Refresh() -> Void {
     if ArraySize(this.m_lists) > 0 { this.Apply(); }
   }
@@ -141,7 +141,11 @@ public class RadioXLTraffic extends ScriptableService {
   private func Apply() -> Void {
     let added: array<CName>;
     if !Equals(this.m_mode, RadioXLTrafficMode.Off) {
-      for slot in this.Candidates() { ArrayPush(added, RadioXL_StationName(slot)); }
+      let controls = RadioXLControls.Get();
+      for slot in this.Candidates() {
+        let name: CName = RadioXL_StationName(slot);
+        if !IsDefined(controls) || controls.IsStationOnTraffic(name) { ArrayPush(added, name); }
+      }
     }
     let ours: array<CName> = RadioXLTraffic.Ours();
     let changed: Int32 = 0;

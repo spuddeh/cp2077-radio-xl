@@ -1,5 +1,37 @@
 # Changelog - RadioXL
 
+## [1.2.0] - 2026-12-25
+
+### Added
+- Repeat (#40): the song playing starts again each time it ends, until it is turned off, the station changes, another
+  shard is slotted or a save is loaded. A key on the Controls tab (`RadioXL_repeatKey`, unbound) and a button in the
+  Library and on the Radioport tab (U, pad left stick click). While it is on, the station's remaining list holds that song alone, and the list as
+  it stood is put back afterwards. A repeating station plays no idents.
+- Traffic cars can play this station (#42): a switch for each custom station on the Stations tab, on by default.
+  `RadioXLAPI.IsStationOnTraffic` and `SetStationOnTraffic`.
+- `"shardsOnly": true` in `station.json` (#41): the songs are in the shard builder and All songs, and no radio plays
+  the station. `frequency` is not needed. `RadioXLAPI.IsShardsOnlyStation`.
+- The `RadioXL.Api1_2` marker.
+
+### Changed
+- A slotted shard stays in the slot when the radio changes station, so going back to the Shard station plays it
+  instead of All songs (#43). All songs is remembered the same way. `RadioXL/ShardEjected` no longer fires on a station
+  change, and `RadioXLAPI.Version()` is 5.
+- The in-game docs say a shard can hold songs from custom stations as well as the game's own, as the Nexus page does.
+
+### Fixed
+- The game could freeze while loading a save, or when a quest added songs to a station. `RadioXLShards` refreshed the
+  shard station from inside its own `RadioXL/CatalogRefreshed` handler, which sent the event to that handler again, and
+  Codeware (every release up to 1.22.5) locks a handler while it runs. `RadioXLEvents.CatalogRefreshed` now sends a
+  nested refresh once the handler has returned.
+- A slotted shard was not put in the slot for the session when the audio metadata finished loading late. The slot is
+  written when the catalog builds.
+- A radio whose controller was edited in World Builder could not be imported into WolvenKit while RadioXL was installed.
+  The flag for a station a quest set was an `@addField` on `MediaDeviceControllerPS` (`m_radioXLChosen`), World Builder
+  exports every field of a device's state, and WolvenKit refuses a field the game does not have. `RadioXLWorldRadios`
+  keeps it now (`SetQuestTuned`, `IsQuestTuned`). A project edited with an older RadioXL still holds the field: reset the
+  radio's controller changes in World Builder.
+
 ## [1.1.0] - 2026-12-18
 
 ### Added

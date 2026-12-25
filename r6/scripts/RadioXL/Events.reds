@@ -3,7 +3,7 @@
 // Author: Spuddeh
 // Description: The script API's events: one Codeware callback event per kind, and one method per
 //              event on RadioXLEvents for CET mods to Observe.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 //
@@ -196,8 +196,8 @@ public class RadioXLShardSlottedEvent extends CallbackSystemEvent {
   }
 }
 
-// The slotted shard came out, because another station was picked on the same radio or the shard
-// was removed. The slot holds All songs again.
+// The slotted shard came out, because All songs was put back or the shard was removed. The slot
+// holds All songs again. A station change does not take a shard out.
 public class RadioXLShardEjectedEvent extends CallbackSystemEvent {
   private let name: String;
   public func Name() -> String { return this.name; }
@@ -281,6 +281,10 @@ public class RadioXLStationHiddenChangedEvent extends CallbackSystemEvent {
 }
 
 public class RadioXLEvents extends ScriptableService {
+  // Refreshes still to be announced, and whether one is being announced now.
+  private let m_refreshed: array<CName>;
+  private let m_refreshedAdded: array<Int32>;
+  private let m_announcing: Bool;
   // What was last announced, so a receiver read that has not changed announces nothing.
   private let m_kind: RadioXLReceiverKind;
   private let m_station: CName;
@@ -343,10 +347,24 @@ public class RadioXLEvents extends ScriptableService {
     if IsDefined(self) { self.OnReady(version, stations); }
   }
 
+  // A listener may refresh another station. Codeware holds a lock on a listener while it runs, so an
+  // event sent to it from inside itself freezes the game; that refresh is announced once it returns.
   public final static func CatalogRefreshed(station: CName, added: Int32) -> Void {
-    GameInstance.GetCallbackSystem().DispatchEventAs(n"RadioXL/CatalogRefreshed", RadioXLCatalogRefreshedEvent.Create(station, added));
     let self = RadioXLEvents.Get();
-    if IsDefined(self) { self.OnCatalogRefreshed(station, added); }
+    if !IsDefined(self) { return; }
+    ArrayPush(self.m_refreshed, station);
+    ArrayPush(self.m_refreshedAdded, added);
+    if self.m_announcing { return; }
+    self.m_announcing = true;
+    while ArraySize(self.m_refreshed) > 0 {
+      let name: CName = self.m_refreshed[0];
+      let count: Int32 = self.m_refreshedAdded[0];
+      ArrayErase(self.m_refreshed, 0);
+      ArrayErase(self.m_refreshedAdded, 0);
+      GameInstance.GetCallbackSystem().DispatchEventAs(n"RadioXL/CatalogRefreshed", RadioXLCatalogRefreshedEvent.Create(name, count));
+      self.OnCatalogRefreshed(name, count);
+    }
+    self.m_announcing = false;
   }
 
   public final static func SongStateChanged(track: CName, state: Int32) -> Void {

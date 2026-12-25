@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Extends the engine's radio station roster so custom stations are real stations.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: RED4ext by WopsS. AudioXL by DigitalVixen for the plugin shape.
 // ======================================================================================
 //
@@ -719,8 +719,16 @@ void BuildDial(DialSwitch aIndexToDial)
                      [&](int32_t a, int32_t b) { return frequencyOf(a) < frequencyOf(b); });
 
     int32_t shard = -1;
+    std::vector<int32_t> shardsOnly;
     for (const int32_t station : customs)
     {
+        // A shards-only station has no frequency either. Every station holds a dial position, so it
+        // takes one past the stations that play, and script steps over it.
+        if (g_stations[g_slotOf[station]].shardsOnly)
+        {
+            shardsOnly.push_back(station);
+            continue;
+        }
         // The shard slot has no frequency and goes after everything else, once every station with
         // one is placed; inserted with the others, a station above every vanilla frequency would
         // land behind it.
@@ -743,6 +751,7 @@ void BuildDial(DialSwitch aIndexToDial)
         }
         order.insert(at, station);
     }
+    order.insert(order.end(), shardsOnly.begin(), shardsOnly.end());
     if (shard >= 0)
     {
         order.push_back(shard);
@@ -2133,6 +2142,19 @@ void RadioXL_StationNews(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bo
     }
 }
 
+// Whether a station's songs are for shards only, by its name. False for a vanilla or unknown station.
+void RadioXL_StationShardsOnly(RED4ext::IScriptable*, RED4ext::CStackFrame* aFrame, bool* aOut, const RED4ext::rtti::IType*)
+{
+    RED4ext::CName station;
+    RED4ext::GetParameter(aFrame, &station);
+    ++aFrame->code;
+    if (aOut)
+    {
+        *aOut = std::any_of(g_stations.begin(), g_stations.end(), [&](const Station& s)
+                            { return s.shardsOnly && RED4ext::CName(s.name.c_str()) == station; });
+    }
+}
+
 // The level trim for every track of a station, applied through AudioXL's SetGain once the row
 // exists. RegisterSoundEx's own gain argument is stored in the engine's registry entry and never
 // reaches the samples, so it is not the way to set this.
@@ -2752,6 +2774,15 @@ void RegisterNatives()
         rtti->RegisterFunction(fn);
     }
 
+    {
+        auto* fn = RED4ext::CGlobalFunction::Create("RadioXL.RadioXL_StationShardsOnly", "RadioXL_StationShardsOnly",
+                                                    &RadioXL_StationShardsOnly);
+        fn->flags.isNative = true;
+        fn->AddParam("CName", "station");
+        fn->SetReturnType("Bool");
+        rtti->RegisterFunction(fn);
+    }
+
     // The schedule natives take station and track NAMES, not roster indices: the song keys ask
     // about vanilla stations as often as custom ones.
     {
@@ -2896,7 +2927,7 @@ RED4EXT_C_EXPORT void RED4EXT_CALL Query(RED4ext::v1::PluginInfo* aInfo)
 {
     aInfo->name = L"RadioXL";
     aInfo->author = L"Spuddeh";
-    aInfo->version = RED4EXT_V1_SEMVER(1, 1, 0);
+    aInfo->version = RED4EXT_V1_SEMVER(1, 2, 0);
     // RED4ext loads a plugin only on the exact version it declares, and this one supports two: 2.5 is
     // declared on 2.5, and 2.51 everywhere else, so any other game still refuses it.
     const RED4ext::v1::FileVer game = GameFileVersion();

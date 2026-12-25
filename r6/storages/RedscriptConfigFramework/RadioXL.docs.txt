@@ -60,12 +60,14 @@ Nine bands from 63 Hz to 16 kHz, on the car radio, the Radioport and the metro. 
 
 [color=#e06666][size=6][b]- Shards -[/b][/size][/color]
 
-A shard is a playlist of your own, made from any song you have installed, the game's included. It plays on a station called Shard, last on the dial, on the Radioport, in vehicles and on radios in the world.
+A shard is a playlist of your own, made from any song available, the game's included songs as well as songs from custom stations you have installed. It plays on a station called Shard, last on the dial, on the Radioport, in vehicles and on radios in the world.
 
 [i]Internally it goes by Spuddehfy, because a few of you wouldn't stop calling it that.[/i]
 
 [b]The Library[/b]
 The Library tab is where you pick exactly what plays. It shows your shards, and Tab swaps it to every station instead. Pick a shard or a station, then pick any song on it and press E or click it: that song plays from the start, straight away. After it, the station carries on picking at random as usual, and a shard set to play in order carries on in order. All songs holds every song you have once, and the filter box narrows the list as you type.
+
+Press U, or click the left stick, here or on the Radioport tab to repeat the song playing. It starts again each time it ends, until you press it again or change station. Other radios on that station repeat it too, and its station idents don't play meanwhile. The icon beside Repeat lights up while it is on.
 
 [b]The shard builder[/b]
 Press R on a shard in the Library, or pick + NEW, to open the shard builder.
@@ -172,11 +174,12 @@ Five tabs in the Redscript Configuration Framework panel. Press a key or a contr
 [*][b]Next song / Previous song.[/b] In a vehicle they work on the vehicle radio, the metro's included, and on foot on the Radioport. Default: F3 / F2.[/*]
 [*][b]Next station / Previous station.[/b] Move along the dial in the radio's order, skipping stations set aside on the Stations tab. Default: Unbound.[/*]
 [*][b]Show what's playing.[/b] Puts the radio popup on screen for the song playing now. Default: Unbound.[/*]
+[*][b]Repeat this song.[/b] The song playing starts again each time it ends, until you press the key again or change station. Default: Unbound.[/*]
 [*][b]Never play this song again.[/b] Switches the song playing off and moves on. Default: Unbound.[/*]
 [*][b]Jump to my station.[/b] Tunes straight to the station on the My station tab. Default: Unbound.[/*]
 [*][b]Hold a modifier with the keys.[/b] Every key gets a second row for a key held with it, so F3 can be the next song and Shift+F3 the next station. Default: Off.[/*]
 [*][b]Separate keys for the Radioport.[/b] Gives the Radioport its own set of keys, used on foot. Default: Off.[/*]
-[*][b]Station selection UI keys.[/b] A row for each of its keys: previous and next tab, left and right, play, switch list, add, rename shard, delete shard, and back. Unbound, each uses the game's own key (1, 3, A, D, E, Tab, R, T, X, C). A key bound here works as well, while the station selection UI is open. Default: Unbound.[/*]
+[*][b]Station selection UI keys.[/b] A row for each of its keys: previous and next tab, left and right, play, switch list, add, rename shard, delete shard, repeat, and back. Unbound, each uses the game's own key (1, 3, A, D, E, Tab, R, T, X, U, C). A key bound here works as well, while the station selection UI is open. Default: Unbound.[/*]
 [*][b]Show the song on the Radioport.[/b] The song popup shows for the Radioport too, when a song changes. Default: Off.[/*]
 [*][b]Show the song as an on-screen message.[/b] The station and song at the left of the screen when a song changes. Default: Off.[/*]
 [/list]
@@ -200,6 +203,7 @@ Nothing is tuned while the game blocks the radio: in a police vehicle, during a 
 [*][b]Warn about stream setup problems.[/b] A red alert when a stream station can't play because AudioXL.ini does not allow it yet, naming the line to add. Default: On.[/*]
 [*][b]Impulse's DJ set in All songs.[/b] Adds Impulse's single long DJ set to the All songs shard. Default: Off.[/*]
 [*][b]Hide this station.[/b] One per station: the station never plays, as if it were removed. It is off the station list, the Library and the shard builder, every next and previous station steps over it, world radios and traffic never pick it, and its songs leave your shards. A radio that lands on it moves to the next station. A station a quest tunes, or one a radio or jukebox is set up to always play, still plays. Default: Off.[/*]
+[*][b]Traffic cars can play this station.[/b] One per custom station: off, no passing car picks it. World radios are not affected. Default: On.[/*]
 [*][b]Keys step over this station.[/b] One per station: the next and previous station keys skip it. Default: Off.[/*]
 [*][b]Each song.[/b] One row per song, the game's included: On, Off (skipped whenever it comes up) or Off while streaming (skipped while the game's Streamer Mode is on). Default: On, or Off while streaming for songs the game marks as not streamer friendly.[/*]
 [/list]

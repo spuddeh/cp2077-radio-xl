@@ -6,7 +6,7 @@
 //              lists each leave a hidden station out; this file holds the check they share, swaps it
 //              out of world radios and jukeboxes, and moves a radio that lands on one anyway
 //              (the car's own station keys, a save, a quest).
-// File Version: 1.1.0
+// File Version: 1.2.0
 // ======================================================================================
 
 module RadioXL
@@ -18,8 +18,19 @@ public abstract class RadioXLHidden {
     return IsDefined(controls) && IsNameValid(station) && controls.IsStationHidden(station);
   }
 
+  // A shards-only station: its manifest gives its songs to shards and All songs, and no radio tunes it.
+  public final static func IsShardsOnly(station: CName) -> Bool {
+    return IsNameValid(station) && RadioXL_StationShardsOnly(station);
+  }
+
+  // No radio plays the station: the player hid it, or it is shards-only. A hidden station's songs leave
+  // the shards as well; a shards-only station's songs are there to be played from them.
+  public final static func IsOffDial(station: CName) -> Bool {
+    return RadioXLHidden.IsHiddenName(station) || RadioXLHidden.IsShardsOnly(station);
+  }
+
   public final static func IsHidden(station: Int32) -> Bool {
-    return RadioXLHidden.IsHiddenName(RadioStationDataProvider.GetStationName(IntEnum<ERadioStationList>(station)));
+    return RadioXLHidden.IsOffDial(RadioStationDataProvider.GetStationName(IntEnum<ERadioStationList>(station)));
   }
 
   // The first station along the dial from `station`, in the direction given, that is not hidden;
@@ -65,7 +76,7 @@ public abstract class RadioXLHidden {
   public final static func LeaveIfHidden(gi: GameInstance, station: CName, previous: CName) -> Void {
     let chosen = RadioXLChosen.Get();
     if IsDefined(chosen) && chosen.KeepsQuestStation(station) { return; }
-    if !RadioXLHidden.IsHiddenName(station) { return; }
+    if !RadioXLHidden.IsOffDial(station) { return; }
     let deck = RadioXLDeck.Get();
     if !IsDefined(deck) { return; }
     let total: Int32 = RadioXLDial.Total();
@@ -98,6 +109,9 @@ public abstract class RadioXLHidden {
 public class RadioXLWorldRadios extends ScriptableService {
   private let m_radios: array<wref<RadioControllerPS>>;
   private let m_jukeboxes: array<wref<JukeboxControllerPS>>;
+  // The world radios a quest last tuned. Kept here and never as a field on the device: World Builder
+  // exports every field of a device's state, and WolvenKit refuses one the game does not have.
+  private let m_questTuned: array<wref<RadioControllerPS>>;
 
   public final static func Get() -> ref<RadioXLWorldRadios> {
     return GameInstance.GetScriptableServiceContainer()
@@ -128,6 +142,26 @@ public class RadioXLWorldRadios extends ScriptableService {
       }
     }
     ArrayPush(this.m_jukeboxes, jukebox);
+  }
+
+  public func SetQuestTuned(radio: ref<RadioControllerPS>, tuned: Bool) -> Void {
+    if !IsDefined(radio) { return; }
+    let i: Int32 = 0;
+    while i < ArraySize(this.m_questTuned) {
+      if !IsDefined(this.m_questTuned[i]) || this.m_questTuned[i] == radio {
+        ArrayErase(this.m_questTuned, i);
+      } else {
+        i += 1;
+      }
+    }
+    if tuned { ArrayPush(this.m_questTuned, radio); }
+  }
+
+  public func IsQuestTuned(radio: ref<RadioControllerPS>) -> Bool {
+    for tuned in this.m_questTuned {
+      if IsDefined(tuned) && tuned == radio { return true; }
+    }
+    return false;
   }
 
   // Reading a device's station moves it off a hidden one.
@@ -166,7 +200,8 @@ public final func GetActiveRadioStation() -> ERadioStationList {
   let radios = RadioXLWorldRadios.Get();
   if IsDefined(radios) { radios.Seen(this); }
   // A station a quest set, or the one the radio was placed with, is left alone.
-  if this.m_radioXLChosen || (!this.m_radioSetup.m_randomizeStartingStation && Equals(station, this.m_radioSetup.m_startingStation)) {
+  let questTuned: Bool = IsDefined(radios) && radios.IsQuestTuned(this);
+  if questTuned || (!this.m_radioSetup.m_randomizeStartingStation && Equals(station, this.m_radioSetup.m_startingStation)) {
     return station;
   }
   let visible: Int32 = RadioXLHidden.Visible(EnumInt(station), true);
@@ -269,29 +304,30 @@ public final func HandleVehicleRadioEvent(evt: ref<VehicleRadioEvent>) -> Void {
   wrappedMethod(evt);
 }
 
-@addField(MediaDeviceControllerPS)
-public let m_radioXLChosen: Bool;
-
 @wrapMethod(MediaDeviceControllerPS)
 public final func OnQuestSetChannel(evt: ref<QuestSetChannel>) -> EntityNotificationType {
-  this.m_radioXLChosen = true;
+  let radios = RadioXLWorldRadios.Get();
+  if IsDefined(radios) { radios.SetQuestTuned(this as RadioControllerPS, true); }
   return wrappedMethod(evt);
 }
 
 @wrapMethod(RadioControllerPS)
 public func OnQuestDefaultStation(evt: ref<QuestDefaultStation>) -> EntityNotificationType {
-  this.m_radioXLChosen = true;
+  let radios = RadioXLWorldRadios.Get();
+  if IsDefined(radios) { radios.SetQuestTuned(this, true); }
   return wrappedMethod(evt);
 }
 
 @wrapMethod(RadioControllerPS)
 public func OnNextStation(evt: ref<NextStation>) -> EntityNotificationType {
-  this.m_radioXLChosen = false;
+  let radios = RadioXLWorldRadios.Get();
+  if IsDefined(radios) { radios.SetQuestTuned(this, false); }
   return wrappedMethod(evt);
 }
 
 @wrapMethod(RadioControllerPS)
 public func OnPreviousStation(evt: ref<PreviousStation>) -> EntityNotificationType {
-  this.m_radioXLChosen = false;
+  let radios = RadioXLWorldRadios.Get();
+  if IsDefined(radios) { radios.SetQuestTuned(this, false); }
   return wrappedMethod(evt);
 }

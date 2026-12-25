@@ -1,3 +1,14 @@
+### v1.2.0
+
+- New: Repeat the song that's playing, with a button in the Library and on the Radioport tab, or a key you bind in the Controls tab.
+- New: Choose which custom stations traffic cars can play, in the Stations tab.
+- New: For station makers, a station can be a pack of songs for shards and All songs, with no place on the dial.
+- New: For mod authors, script functions for the traffic switch and for stations that are only for shards.
+- Change: The Shard station keeps your last shard when you change station.
+- Fix: The game no longer freezes while loading a save, or when a quest adds songs to a station.
+- Fix: A slotted shard stays slotted when the game's audio data finishes loading late.
+- Fix: World Builder exports of radios with edited settings can be imported into WolvenKit with RadioXL installed.
+
 ### v1.1.0
 
 - New: Works on game 2.51 as well as 2.5, from one download.

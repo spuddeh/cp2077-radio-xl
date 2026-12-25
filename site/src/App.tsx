@@ -427,12 +427,23 @@ export function App() {
               )}
               <ImportOffers />
               <h2 className="section">Station</h2>
+              <Row
+                label="Songs for shards only"
+                bare
+                note="A pack of songs for the shard builder and All songs, in place of a station: no radio plays it, and it has no frequency. Needs RadioXL 1.2.0."
+              >
+                <Bool value={s.shardsOnly} onChange={(v) => s.set({ shardsOnly: v })} />
+              </Row>
+              {!s.shardsOnly && (
+              <>
               <Row label="Frequency" note="Decides the station's place on the dial. Required." fault={faultFor('frequency')}>
                 <TextInput value={s.frequency} onChange={(v) => s.set({ frequency: v })} placeholder="90.5" inputMode="decimal" />
               </Row>
               <Row label="Show frequency" bare note="Off, the label is the name alone. The frequency still places the station on the dial.">
                 <Bool value={s.showFrequency} onChange={(v) => s.set({ showFrequency: v })} />
               </Row>
+              </>
+              )}
               <Row label="Name" note="Without the frequency; the game shows that in front." fault={faultFor('stationName')}>
                 <TextInput value={s.stationName} onChange={(v) => s.set({ stationName: v })} placeholder="Hangouts FM" spellCheck />
               </Row>
@@ -444,7 +455,7 @@ export function App() {
                 <TextInput value={s.cname} onChange={(v) => s.set({ cname: v, cnameEdited: true })} placeholder="radio_station_hangouts_fm" />
               </Row>
               {/* A stream is one track that never changes, and news only plays at a song change. */}
-              {!s.tracks.some((t) => t.url) && (
+              {!s.shardsOnly && !s.tracks.some((t) => t.url) && (
                 <Row label="News" bare note="Stanley's bulletins and greetings, and N54 News.">
                   <Bool value={s.news} onChange={(v) => s.set({ news: v })} />
                 </Row>
@@ -595,8 +606,8 @@ export function App() {
           </div>
           {preview === 'radioport' ? (
             <Radioport
-              frequency={s.showFrequency ? s.frequency.trim() : ''}
-              dialFrequency={s.frequency.trim()}
+              frequency={s.showFrequency && !s.shardsOnly ? s.frequency.trim() : ''}
+              dialFrequency={s.shardsOnly ? '' : s.frequency.trim()}
               name={s.stationName.trim()}
               nowPlaying={firstSong?.title ?? ''}
               logo={logo}

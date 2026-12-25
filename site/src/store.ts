@@ -46,6 +46,8 @@ interface StationState {
   cnameEdited: boolean
   news: boolean
   addUnlistedFiles: boolean
+  /** On, the songs go to shards and All songs only, and the station has no frequency. */
+  shardsOnly: boolean
   gain: number
   description: string
   descriptionLanguages: Record<string, string>
@@ -152,6 +154,7 @@ export const useStation = create<StationState>((set) => ({
   cnameEdited: false,
   news: false,
   addUnlistedFiles: false,
+  shardsOnly: false,
   gain: 1,
   description: '',
   descriptionLanguages: {},
@@ -223,6 +226,7 @@ export const useStation = create<StationState>((set) => ({
       cnameEdited: true,
       news: st.news,
       addUnlistedFiles: st.addUnlistedFiles,
+      shardsOnly: st.shardsOnly,
       gain: st.gain,
       description: st.description,
       descriptionLanguages: st.descriptionLanguages,

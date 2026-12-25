@@ -3,6 +3,10 @@
 One entry per builder version. The version is in `package.json` and printed at the foot of the page.
 `scripts/nexus-builder-file.py` turns the newest entry into the Nexus misc file's description.
 
+## 0.7.0
+- Songs for shards only: a switch that makes the station a pack of songs for the shard builder and All songs.
+  No radio plays it and it has no frequency. It needs RadioXL 1.2.0.
+
 ## 0.6.0
 - A 24-bit WAV is kept at 24-bit. It plays with AudioXL 0.11.1 or later. One in a layout AudioXL refuses is
   rewritten as a plain 24-bit WAV with the same samples.

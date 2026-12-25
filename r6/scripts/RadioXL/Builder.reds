@@ -11,7 +11,7 @@
 //              root and shown in place of the popup's frame; the Library opens it on a shard (R) or on
 //              a new one (+ NEW), and Back returns to the Library. Every change is saved at once. A
 //              shard left with no songs is deleted when the builder or the popup closes.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -843,11 +843,12 @@ public class RadioXLShardBuilder extends IScriptable {
 
   // --- playing -----------------------------------------------------------------------------------
 
-  // A song from the songs column plays from its source: a station is tuned, All songs is slotted.
+  // A song from the songs column plays from its source: a station is tuned, All songs is slotted. No radio
+  // tunes a shards-only station, so its song plays from All songs.
   private func PlayListed(index: Int32) -> Void {
     if index < 0 || index >= ArraySize(this.m_listed) { return; }
     let song: CName = this.m_listed[index];
-    if this.m_source == 0 {
+    if this.m_source == 0 || RadioXLHidden.IsShardsOnly(this.StationOf(this.m_source)) {
       RadioXLShards.Get().Slot("", song);
     } else {
       let station: CName = this.StationOf(this.m_source);

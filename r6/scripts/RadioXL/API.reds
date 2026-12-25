@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: The script API: what other mods read from RadioXL, ask it to do, and hear from it.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // ======================================================================================
 //
 // **This class is the promise.** Every other class, function and native in RadioXL is public only
@@ -50,7 +50,7 @@ public enum RadioXLStreamState {
 
 public abstract class RadioXLAPI {
   public final static func Version() -> Int32 {
-    return 4;
+    return 5;
   }
 
   public final static func RegisterStation(name: String) -> Void {
@@ -264,6 +264,18 @@ public abstract class RadioXLAPI {
     return RadioXLHidden.IsHiddenName(station);
   }
 
+  // Whether the station's manifest gives its songs to shards and All songs only. No radio tunes it.
+  public final static func IsShardsOnlyStation(station: CName) -> Bool {
+    return RadioXLHidden.IsShardsOnly(station);
+  }
+
+  // Whether traffic cars may pick the station: a custom station's own switch, true for a vanilla one.
+  // The traffic setting and hiding the station apply on top of it.
+  public final static func IsStationOnTraffic(station: CName) -> Bool {
+    let controls = RadioXLControls.Get();
+    return !IsDefined(controls) || controls.IsStationOnTraffic(station);
+  }
+
   public final static func IdentsMuted() -> Bool {
     let state = RadioXLState.Get();
     return IsDefined(state) && state.muteIdents;
@@ -465,7 +477,7 @@ public abstract class RadioXLAPI {
   // The station's songs not yet played this cycle. The engine picks among them at random, so the
   // order means nothing.
   public final static func Remaining(station: CName) -> array<CName> {
-    return RadioXL_StationRemaining(station);
+    return RadioXLRepeat.Remaining(station);
   }
 
   // Seconds into the song the station is on, from the engine's own station clock. A station runs
@@ -540,7 +552,7 @@ public abstract class RadioXLAPI {
   public final static func TuneStation(station: CName) -> Bool {
     let deck = RadioXLDeck.Get();
     let e: Int32 = RadioXLAPI.EnumOf(station);
-    return IsDefined(deck) && e >= 0 && deck.Tune(GetGameInstance(), e, "script API");
+    return IsDefined(deck) && e >= 0 && !RadioXLHidden.IsShardsOnly(station) && deck.Tune(GetGameInstance(), e, "script API");
   }
 
   // Sets a song the way the Stations tab does, and saves it. Switching off the song that is playing
@@ -570,6 +582,18 @@ public abstract class RadioXLAPI {
     return true;
   }
 
+  // Lets traffic cars pick a custom station, or keeps it off them. False for a vanilla or shards-only station.
+  public final static func SetStationOnTraffic(station: CName, on: Bool) -> Bool {
+    let controls = RadioXLControls.Get();
+    if !IsDefined(controls) || !RadioXLAPI.IsCustomStation(station) || RadioXLIsShard(station)
+      || RadioXLHidden.IsShardsOnly(station) { return false; }
+    if !controls.SetStationOnTraffic(station, on) { return false; }
+    RadioXLConfig.Persist();
+    let traffic = RadioXLTraffic.Get();
+    if IsDefined(traffic) { traffic.Refresh(); }
+    return true;
+  }
+
   public final static func SetStationSkipped(station: CName, skipped: Bool) -> Bool {
     let controls = RadioXLControls.Get();
     if !IsDefined(controls) || RadioXLAPI.EnumOf(station) < 0 { return false; }
@@ -584,7 +608,7 @@ public abstract class RadioXLAPI {
     let state = RadioXLState.Get();
     let clear: Bool = !IsNameValid(station);
     if clear { station = n"None"; }
-    if !IsDefined(state) || (!clear && RadioXLAPI.EnumOf(station) < 0) || Equals(state.rememberStation, station) { return false; }
+    if !IsDefined(state) || (!clear && (RadioXLAPI.EnumOf(station) < 0 || RadioXLHidden.IsShardsOnly(station))) || Equals(state.rememberStation, station) { return false; }
     state.SetRememberStation(station);
     return true;
   }

@@ -5,7 +5,7 @@
 //              language. The key is the first text on each line and never changes; the second is
 //              what the player reads. Station names and song titles are not here: those are the
 //              station author's text and go through RadioXLTexts unchanged.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -46,6 +46,7 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.libFilter", "Filter");
     this.Text("RadioXL.libNoMatch", "No song matches the filter");
     // Edit mode.
+    this.Text("RadioXL.libRepeat", "Repeat");
     this.Text("RadioXL.libEdit", "Edit");
     this.Text("RadioXL.libNew", "New shard");
     this.Text("RadioXL.libNewName", "Shard {n}");
@@ -135,6 +136,8 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.tipUiRename", "In the shard builder. The game's key is T.");
     this.Text("RadioXL.keyUiDelete", "Delete shard");
     this.Text("RadioXL.tipUiDelete", "In the shard builder. The game's key is X.");
+    this.Text("RadioXL.keyUiRepeat", "Repeat song");
+    this.Text("RadioXL.tipUiRepeat", "In the Library. The game's key is U.");
     this.Text("RadioXL.keyUiBack", "Back or close");
     this.Text("RadioXL.tipUiBack", "Leaves the shard builder, or closes the station selection UI. The game's key is C.");
     this.Text("RadioXL.grpModifiers", "Modifiers");
@@ -150,10 +153,12 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.keyNextStation", "Next station");
     this.Text("RadioXL.keyPreviousStation", "Previous station");
     this.Text("RadioXL.keyShowPopup", "Show what's playing");
+    this.Text("RadioXL.keyRepeat", "Repeat this song");
     this.Text("RadioXL.keyNever", "Never play this song again");
     this.Text("RadioXL.keyMyStation", "Jump to my station");
     this.Text("RadioXL.tipStationKeys", "Moves along the dial in the same order the radio does, skipping the stations set aside on the Stations tab. Unbound by default.");
     this.Text("RadioXL.tipShowPopup", "Puts the radio popup on screen for the song playing now. Unbound by default.");
+    this.Text("RadioXL.tipRepeat", "The song playing starts again each time it ends, until you press the key again or change station. Next and previous song still work, and the song you land on repeats. Other radios on the same station hear it too. Unbound by default.");
     this.Text("RadioXL.tipNever", "Switches the song that is playing off and moves on, so you never have to find it on the Stations tab. Unbound by default.");
     this.Text("RadioXL.tipMyStation", "Tunes to the station set on the My station tab, whether or not the automatic tuning is switched on. Unbound by default.");
     this.Text("RadioXL.optUseModifiers", "Hold a modifier with the keys");
@@ -163,6 +168,7 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.modNextStation", "Next station modifier");
     this.Text("RadioXL.modPreviousStation", "Previous station modifier");
     this.Text("RadioXL.modShowPopup", "Show what's playing modifier");
+    this.Text("RadioXL.modRepeat", "Repeat this song modifier");
     this.Text("RadioXL.modNever", "Never play this song again modifier");
     this.Text("RadioXL.modMyStation", "Jump to my station modifier");
     this.Text("RadioXL.tipModifier", "Held down with the key above.");
@@ -216,12 +222,16 @@ public class RadioXLEnglish extends ModLocalizationPackage {
     this.Text("RadioXL.tipImpulseInAllSongs", "All songs is the shard that holds every song on every station. Impulse plays one long DJ set as a single track, and it joins All songs only while this is on.");
     this.Text("RadioXL.optHideStation", "Hide this station");
     this.Text("RadioXL.tipHideStation", "The station never plays, as if it were removed: it is off the station list, the Library and the shard builder, every next and previous station steps over it, world radios and traffic never pick it, and its songs leave your shards. A radio that lands on it moves to the next station. A station a quest tunes, or one a radio or jukebox is set up to always play, still plays.");
+    this.Text("RadioXL.optStationTraffic", "Traffic cars can play this station");
+    this.Text("RadioXL.tipStationTraffic", "Off, no passing car picks this station, and your own car does not start on it by chance. World radios are not affected. Custom stations on traffic cars, above, has to be on for this to matter.");
     this.Text("RadioXL.optSkipStation", "Keys step over this station");
     this.Text("RadioXL.tipSkipStation", "The next and previous station keys skip it. It can still be picked from the radio itself.");
     this.Text("RadioXL.songOn", "On");
     this.Text("RadioXL.songOff", "Off");
     this.Text("RadioXL.songStreamerOff", "Off while streaming");
     this.Text("RadioXL.noteHidden", "hidden now");
+    this.Text("RadioXL.noteRepeatOn", "Repeating:");
+    this.Text("RadioXL.noteRepeatOff", "Repeat is off");
     this.Text("RadioXL.noteNeverAgain", "Switched off:");
 
     // --- a stream station that cannot play; {station} is its name, {host} the host to allow ---

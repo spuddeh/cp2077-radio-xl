@@ -25,6 +25,7 @@
     <action name="RadioXL_previousStationKey" map="RadioXL_previousStationKey_Map"/>
     <action name="RadioXL_showPopupKey" map="RadioXL_showPopupKey_Map"/>
     <action name="RadioXL_neverKey" map="RadioXL_neverKey_Map"/>
+    <action name="RadioXL_repeatKey" map="RadioXL_repeatKey_Map"/>
     <action name="RadioXL_myStationKey" map="RadioXL_myStationKey_Map"/>
     <action name="RadioXL_pocketNextKey" map="RadioXL_pocketNextKey_Map"/>
     <action name="RadioXL_pocketPreviousKey" map="RadioXL_pocketPreviousKey_Map"/>
@@ -32,6 +33,7 @@
     <action name="RadioXL_pocketPreviousStationKey" map="RadioXL_pocketPreviousStationKey_Map"/>
     <action name="RadioXL_pocketShowPopupKey" map="RadioXL_pocketShowPopupKey_Map"/>
     <action name="RadioXL_pocketNeverKey" map="RadioXL_pocketNeverKey_Map"/>
+    <action name="RadioXL_pocketRepeatKey" map="RadioXL_pocketRepeatKey_Map"/>
     <action name="RadioXL_pocketMyStationKey" map="RadioXL_pocketMyStationKey_Map"/>
   </context>
 
@@ -45,6 +47,7 @@
     <action name="RadioXL_uiAddKey" map="RadioXL_uiAddKey_Map"/>
     <action name="RadioXL_uiRenameKey" map="RadioXL_uiRenameKey_Map"/>
     <action name="RadioXL_uiDeleteKey" map="RadioXL_uiDeleteKey_Map"/>
+    <action name="RadioXL_uiRepeatKey" map="RadioXL_uiRepeatKey_Map"/>
     <action name="RadioXL_uiBackKey" map="RadioXL_uiBackKey_Map"/>
   </context>
 
@@ -127,6 +130,9 @@
   <mapping name="RadioXL_neverKey_Map" type="Button">
     <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_neverKey"/>
   </mapping>
+  <mapping name="RadioXL_repeatKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_repeatKey"/>
+  </mapping>
   <mapping name="RadioXL_myStationKey_Map" type="Button">
     <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_myStationKey"/>
   </mapping>
@@ -147,6 +153,9 @@
   </mapping>
   <mapping name="RadioXL_pocketNeverKey_Map" type="Button">
     <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketNeverKey"/>
+  </mapping>
+  <mapping name="RadioXL_pocketRepeatKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketRepeatKey"/>
   </mapping>
   <mapping name="RadioXL_pocketMyStationKey_Map" type="Button">
     <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_pocketMyStationKey"/>
@@ -177,6 +186,9 @@
   </mapping>
   <mapping name="RadioXL_uiDeleteKey_Map" type="Button">
     <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiDeleteKey"/>
+  </mapping>
+  <mapping name="RadioXL_uiRepeatKey_Map" type="Button">
+    <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiRepeatKey"/>
   </mapping>
   <mapping name="RadioXL_uiBackKey_Map" type="Button">
     <button id="IK_RadioXL_Unbound" overridableUI="RadioXL_uiBackKey"/>

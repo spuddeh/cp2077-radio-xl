@@ -13,7 +13,7 @@
 //              opens it there (Builder.reds). The rows are a fixed set re-labelled as the list
 //              scrolls. Focus and the pointer are shared with the station list and the equalizer
 //              through the popup.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -80,6 +80,7 @@ public class RadioXLLibraryPanel extends IScriptable {
   private let m_actNext: Int32 = 21;
   private let m_actMode: Int32 = 22;
   private let m_actEdit: Int32 = 24;
+  private let m_actRepeat: Int32 = 25;
   private let m_actRow: Int32 = 100;  // + the row
 
   private let m_root: wref<inkCompoundWidget>;
@@ -149,6 +150,9 @@ public class RadioXLLibraryPanel extends IScriptable {
   private let m_hintEdit: wref<inkWidget>;
   private let m_hintEditText: wref<inkText>;
   private let m_hintClose: wref<inkText>;
+  // Repeat's hint, and its icon, lit while a song repeats.
+  // The Repeat hints: the Library's own, and the one in the Radioport tab's footer.
+  private let m_hintRepeats: array<wref<inkCompoundWidget>>;
   private let m_closeText: String;
   // The title bar names what the strip lists; the footer hint, what its key swaps to.
   private let m_title: wref<inkText>;
@@ -259,6 +263,14 @@ public class RadioXLLibraryPanel extends IScriptable {
     this.m_hintEditText = this.At("setup/content/inputHints/hintEdit/text") as inkText;
     this.m_hintClose = this.At("setup/content/inputHints/hintClose/text") as inkText;
     this.Clickable(this.m_hintEdit, this.m_actEdit);
+    this.AddRepeat(this.At("setup/content/inputHints/hintRepeat") as inkCompoundWidget);
+    let footer = owner.GetRootCompoundWidget().GetWidgetByPathName(n"containerRoot/wrapper/setup/list/inputHints") as inkCompoundWidget;
+    if IsDefined(footer) {
+      let hint = owner.SpawnFromExternal(footer, r"radioxl\\gui\\repeat_hint.inkwidget", n"repeat") as inkCompoundWidget;
+      // Between Select and Close, as in the Library.
+      if IsDefined(hint) { footer.ReorderChild(hint, footer.GetNumChildren() - 2); }
+      this.AddRepeat(hint);
+    }
     // Close reads as the Radioport's own hint does.
     let close = owner.GetRootCompoundWidget().GetWidgetByPathName(n"containerRoot/wrapper/setup/list/inputHints/inputClose/text") as inkText;
     this.m_closeText = IsDefined(close) && StrLen(close.GetText()) > 0 ? close.GetText() : RadioXLText("RadioXL.libClose");
@@ -291,6 +303,7 @@ public class RadioXLLibraryPanel extends IScriptable {
 
   public func CheckTrack() -> Void {
     if !this.m_checking { return; }
+    this.DrawRepeat();
     let track: CName = RadioXLAPI.CurrentTrack();
     if NotEquals(track, this.m_lastTrack) {
       this.m_lastTrack = track;
@@ -437,7 +450,7 @@ public class RadioXLLibraryPanel extends IScriptable {
     let shard: CName = RadioXLAPI.ShardStation();
     let all: array<CName> = RadioXLAPI.Stations();
     for station in all {
-      if NotEquals(station, shard) && !RadioXLHidden.IsHiddenName(station) { ArrayPush(this.m_stationList, station); }
+      if NotEquals(station, shard) && !RadioXLHidden.IsOffDial(station) { ArrayPush(this.m_stationList, station); }
     }
   }
 
@@ -857,6 +870,8 @@ public class RadioXLLibraryPanel extends IScriptable {
       this.SwapMode();
     } else if action == this.m_actEdit {
       this.EditKey();
+    } else if action == this.m_actRepeat {
+      this.RepeatKey();
     } else if action == this.m_actPrev || action == this.m_actNext {
       let dir: Int32 = action == this.m_actNext ? 1 : -1;
       this.Pick(this.Along(this.m_source, dir), dir);
@@ -988,6 +1003,13 @@ public class RadioXLLibraryPanel extends IScriptable {
   // An action the popup heard; true when the panel took it. Up and down move through the songs, the
   // volume keys step the cartridges, proceed plays.
   public func Act(name: CName, type: gameinputActionType) -> Bool {
+    if Equals(name, n"context_help") {
+      let popup = this.m_owner as VehicleRadioPopupGameController;
+      // The Equalizer has no Repeat hint, so the key does nothing there.
+      if !IsDefined(popup) || popup.RadioXLTabShown() == 2 { return false; }
+      if Equals(type, gameinputActionType.BUTTON_PRESSED) { this.RepeatKey(); }
+      return true;
+    }
     if !this.Shown() { return false; }
     // The swap answers wherever the focus is, as its key is always shown.
     if Equals(name, n"showAll") {
@@ -1073,6 +1095,38 @@ public class RadioXLLibraryPanel extends IScriptable {
     this.Focus(true, true);
   }
 
+  // Repeat acts on the song playing, whichever one the cursor is on.
+  private func RepeatKey() -> Void {
+    let repeat = RadioXLRepeat.Get();
+    if !IsDefined(repeat) || !repeat.Toggle() { return; }
+    if IsDefined(this.m_owner) { this.m_owner.PlaySound(n"Holocall", n"Navigation"); }
+    this.DrawRepeat();
+  }
+
+  private func AddRepeat(hint: wref<inkCompoundWidget>) -> Void {
+    if !IsDefined(hint) { return; }
+    ArrayPush(this.m_hintRepeats, hint);
+    this.SetText(hint.GetWidget(n"text"), RadioXLText("RadioXL.libRepeat"));
+    this.Clickable(hint, this.m_actRepeat);
+  }
+
+  // Hidden when nothing playing can repeat.
+  private func DrawRepeat() -> Void {
+    let repeat = RadioXLRepeat.Get();
+    if !IsDefined(repeat) { return; }
+    repeat.Follow();
+    let on: Bool = repeat.IsOn();
+    let shown: Bool = on || repeat.CanRepeat();
+    for hint in this.m_hintRepeats {
+      hint.SetVisible(shown);
+      let icon = hint.GetWidget(n"icon");
+      if IsDefined(icon) {
+        icon.SetOpacity(on ? 1.0 : 0.3);
+        icon.BindProperty(n"tintColor", on ? n"MainColors.Blue" : n"MainColors.Red");
+      }
+    }
+  }
+
   // The title bar names what the strip lists; the footer, what the keys do on the cartridge picked.
   private func DrawHints() -> Void {
     this.SetText(this.m_title, RadioXLText(this.m_stationsMode ? "RadioXL.libStations" : "RadioXL.libShards"));
@@ -1082,6 +1136,7 @@ public class RadioXLLibraryPanel extends IScriptable {
     // + NEW makes a shard with E as well; its R would only say the same again.
     if IsDefined(this.m_hintEdit) { this.m_hintEdit.SetVisible(!this.m_stationsMode && this.m_source >= 2); }
     this.SetText(this.m_hintEditText, RadioXLText("RadioXL.libEdit"));
+    this.DrawRepeat();
   }
 
   // --- drawing -----------------------------------------------------------------------------------
@@ -1337,6 +1392,7 @@ protected cb func OnPlayerAttach(playerPuppet: ref<GameObject>) -> Bool {
   this.GetPlayerControlledObject().RegisterInputListener(this, n"mouse_wheel");
   this.GetPlayerControlledObject().RegisterInputListener(this, n"secondaryAction");
   this.GetPlayerControlledObject().RegisterInputListener(this, n"call");
+  this.GetPlayerControlledObject().RegisterInputListener(this, n"context_help");
   this.GetPlayerControlledObject().RegisterInputListener(this, n"left_trigger");
   this.GetPlayerControlledObject().RegisterInputListener(this, n"right_trigger");
   this.RadioXLSwitcherSetup();

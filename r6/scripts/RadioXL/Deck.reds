@@ -37,7 +37,7 @@
 //              flagged as not streaming-friendly, and the two Kerry USC songs stay hidden until
 //              the quest fact that unlocks them is set, the same two filters the game applies to
 //              its own picks.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: psiberx (Codeware)
 // ======================================================================================
 
@@ -342,6 +342,7 @@ public class RadioXLDeck extends ScriptableService {
     }
     GameInstance.GetAudioSystem(gi).RequestSongOnRadioStation(station, event);
     RadioXL_StationConsume(station, event, true, false);
+    this.Repeated(station, event, false);
     RadioXLLog(s"\(station): requested \(event) through the script API, no receiver on it");
     return true;
   }
@@ -485,7 +486,7 @@ public class RadioXLDeck extends ScriptableService {
   private func Draw(gi: GameInstance, station: ref<RadioXLCatalogStation>, current: Int32,
                     streamer: Bool, enabledOnly: Bool) -> Int32 {
     let controls = RadioXLControls.Get();
-    let remaining: array<CName> = RadioXL_StationRemaining(station.name);
+    let remaining: array<CName> = RadioXLRepeat.Remaining(station.name);
     let listed: Int32 = ArraySize(remaining);
     let unknown: Bool = false;
     let pool: array<Int32> = this.PoolFrom(gi, station, remaining, current, streamer, enabledOnly, controls, unknown);
@@ -580,12 +581,19 @@ public class RadioXLDeck extends ScriptableService {
     while ArraySize(this.m_pending) > 8 { ArrayErase(this.m_pending, 0); }
     this.m_pendingAt = this.Now(gi);
     let told: Int32 = RadioXL_StationConsume(r.station.name, track.event, countPick, refill);
+    this.Repeated(r.station.name, track.event, refill);
     let note: String = "the station's list is out of reach";
     if told == 2 { note = "list refilled, then off it"; }
     if told == 1 { note = "off the station's list"; }
     if told == 0 { note = "not on the station's list"; }
     if told >= 0 && countPick { note += ", counted"; }
     RadioXLLog(s"\(r.station.name): requested track \(index) \(track.event) (\(note))");
+  }
+
+  // Repeat, when it is on for the station, moves to the song just asked for.
+  private func Repeated(station: CName, event: CName, refill: Bool) -> Void {
+    let repeat = RadioXLRepeat.Get();
+    if IsDefined(repeat) { repeat.Played(station, event, refill); }
   }
 
   private func Now(gi: GameInstance) -> Float {

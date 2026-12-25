@@ -2,7 +2,7 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: Builds each declared station out of the engine's own radio systems.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: RED4ext by WopsS. AudioXL by DigitalVixen.
 // ======================================================================================
 
@@ -65,6 +65,7 @@ public native func RadioXL_StationDisplayName(index: Int32) -> String;
 public native func RadioXL_StationIcon(index: Int32) -> String;
 public native func RadioXL_StationAtlas(index: Int32) -> String;
 public native func RadioXL_StationNews(index: Int32) -> Bool;
+public native func RadioXL_StationShardsOnly(station: CName) -> Bool;
 public native func RadioXL_StationGain(index: Int32) -> Float;
 public native func RadioXL_StationTrackGain(index: Int32, track: Int32) -> Float;
 public native func RadioXL_StationTrackCount(index: Int32) -> Int32;

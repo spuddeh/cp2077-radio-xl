@@ -20,7 +20,7 @@
 //
 //              THE KEY ROWS ARE LOCAL-ONLY. RCF stores the key and never pushes it to its input
 //              plugin, because this mod matches the key itself on Codeware's Input/Key event.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // Credits: Redscript Configuration Framework by DigitalVixen.
 // ======================================================================================
 //
@@ -304,6 +304,7 @@ public func RadioXL_KeyStreamWarnings() -> String { return "streamWarnings"; }
 public func RadioXL_SongPrefix() -> String { return "song:"; }
 public func RadioXL_SkipPrefix() -> String { return "skip:"; }
 public func RadioXL_HidePrefix() -> String { return "hide:"; }
+public func RadioXL_TrafficPrefix() -> String { return "traffic:"; }
 
 @if(ModuleExists("RedscriptConfigFramework"))
 public class RadioXLConfigProvider extends DVRCF_Provider {
@@ -483,6 +484,8 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     if Equals(action, RadioXLAction.PreviousStation) { return "RadioXL.keyPreviousStation"; }
     if Equals(action, RadioXLAction.NeverAgain) { return "RadioXL.keyNever"; }
     if Equals(action, RadioXLAction.MyStation) { return "RadioXL.keyMyStation"; }
+    if Equals(action, RadioXLAction.RepeatSong) { return "RadioXL.keyRepeat"; }
+    if Equals(action, RadioXLAction.UiRepeat) { return "RadioXL.keyUiRepeat"; }
     if Equals(action, RadioXLAction.UiPreviousTab) { return "RadioXL.keyUiPreviousTab"; }
     if Equals(action, RadioXLAction.UiNextTab) { return "RadioXL.keyUiNextTab"; }
     if Equals(action, RadioXLAction.UiPreviousColumn) { return "RadioXL.keyUiPreviousColumn"; }
@@ -503,6 +506,7 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     if Equals(action, RadioXLAction.PreviousStation) { return "RadioXL.modPreviousStation"; }
     if Equals(action, RadioXLAction.NeverAgain) { return "RadioXL.modNever"; }
     if Equals(action, RadioXLAction.MyStation) { return "RadioXL.modMyStation"; }
+    if Equals(action, RadioXLAction.RepeatSong) { return "RadioXL.modRepeat"; }
     return "RadioXL.modShowPopup";
   }
 
@@ -513,6 +517,8 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     if Equals(action, RadioXLAction.ShowPopup) { return "RadioXL.tipShowPopup"; }
     if Equals(action, RadioXLAction.NeverAgain) { return "RadioXL.tipNever"; }
     if Equals(action, RadioXLAction.MyStation) { return "RadioXL.tipMyStation"; }
+    if Equals(action, RadioXLAction.RepeatSong) { return "RadioXL.tipRepeat"; }
+    if Equals(action, RadioXLAction.UiRepeat) { return "RadioXL.tipUiRepeat"; }
     if Equals(action, RadioXLAction.UiPreviousTab) { return "RadioXL.tipUiPreviousTab"; }
     if Equals(action, RadioXLAction.UiNextTab) { return "RadioXL.tipUiNextTab"; }
     if Equals(action, RadioXLAction.UiPreviousColumn) { return "RadioXL.tipUiPreviousColumn"; }
@@ -534,13 +540,25 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
   private func StationOptions() -> array<String> {
     let options: array<String>;
     ArrayPush(options, RadioXLText("RadioXL.dropNone"));
+    let positions: array<Int32> = this.MyStationPositions();
+    for position in positions {
+      ArrayPush(options, this.StationLabel(RadioStationDataProvider.GetRadioStationByUIIndex(position)));
+    }
+    return options;
+  }
+
+  // The dial positions My station offers: every one but the shards-only stations, which no radio tunes.
+  private func MyStationPositions() -> array<Int32> {
+    let positions: array<Int32>;
     let count: Int32 = RadioStationDataProvider.GetStationsCount();
     let position: Int32 = 0;
     while position < count {
-      ArrayPush(options, this.StationLabel(RadioStationDataProvider.GetRadioStationByUIIndex(position)));
+      if !RadioXLHidden.IsShardsOnly(RadioStationDataProvider.GetStationName(RadioStationDataProvider.GetRadioStationByUIIndex(position))) {
+        ArrayPush(positions, position);
+      }
       position += 1;
     }
-    return options;
+    return positions;
   }
 
   // The random picks follow the Stations section's text, behind a divider; each station's own
@@ -569,18 +587,20 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
   }
 
   private func StationAtOption(option: Int32) -> CName {
-    let position: Int32 = option - 1;
-    if position < 0 || position >= RadioStationDataProvider.GetStationsCount() { return n"None"; }
-    return RadioStationDataProvider.GetStationName(RadioStationDataProvider.GetRadioStationByUIIndex(position));
+    let positions: array<Int32> = this.MyStationPositions();
+    if option < 1 || option > ArraySize(positions) { return n"None"; }
+    return RadioStationDataProvider.GetStationName(RadioStationDataProvider.GetRadioStationByUIIndex(positions[option - 1]));
   }
 
   private func OptionOfStation(station: CName) -> Int32 {
     if !IsNameValid(station) { return 0; }
-    let count: Int32 = RadioStationDataProvider.GetStationsCount();
-    let position: Int32 = 0;
-    while position < count {
-      if Equals(this.StationAtOption(position + 1), station) { return position + 1; }
-      position += 1;
+    let positions: array<Int32> = this.MyStationPositions();
+    let i: Int32 = 0;
+    while i < ArraySize(positions) {
+      if Equals(RadioStationDataProvider.GetStationName(RadioStationDataProvider.GetRadioStationByUIIndex(positions[i])), station) {
+        return i + 1;
+      }
+      i += 1;
     }
     return 0;
   }
@@ -617,13 +637,17 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       let enumValue: ERadioStationList = RadioStationDataProvider.GetRadioStationByUIIndex(position);
       let name: CName = RadioStationDataProvider.GetStationName(enumValue);
       position += 1;
-      if IsNameValid(name) && !RadioXLIsShard(name) {
+      if IsNameValid(name) && !RadioXLIsShard(name) && !RadioXLHidden.IsShardsOnly(name) {
         let station = catalog.Station(name);
         b.Section(this.StationLabel(enumValue));
         b.Toggle(RadioXL_HidePrefix() + NameToString(name), "RadioXL.optHideStation");
         b.Tip("RadioXL.tipHideStation");
         b.Toggle(RadioXL_SkipPrefix() + NameToString(name), "RadioXL.optSkipStation");
         b.Tip("RadioXL.tipSkipStation");
+        if RadioXLAPI.IsCustomStation(name) {
+          b.Toggle(RadioXL_TrafficPrefix() + NameToString(name), "RadioXL.optStationTraffic");
+          b.Tip("RadioXL.tipStationTraffic");
+        }
         if IsDefined(station) && ArraySize(station.tracks) > 0 {
           b.Divider();
           let i: Int32 = 0;
@@ -713,6 +737,9 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
     if StrBeginsWith(key, RadioXL_HidePrefix()) {
       return s.IsStationHidden(StringToName(StrMid(key, StrLen(RadioXL_HidePrefix()))));
     }
+    if StrBeginsWith(key, RadioXL_TrafficPrefix()) {
+      return s.IsStationOnTraffic(StringToName(StrMid(key, StrLen(RadioXL_TrafficPrefix()))));
+    }
     if Equals(key, RadioXL_KeyUseModifiers()) { return s.useModifiers; }
     if Equals(key, RadioXL_KeySeparateRadioport()) { return s.separateRadioportKeys; }
     if Equals(key, RadioXL_KeyNotifyRadioport()) { return s.notifyRadioport; }
@@ -788,6 +815,13 @@ public class RadioXLConfigProvider extends DVRCF_Provider {
       let hidden: CName = StringToName(StrMid(key, StrLen(RadioXL_HidePrefix())));
       if s.SetStationHidden(hidden, value) {
         RadioXLHidden.Changed(hidden, value, !this.m_restoring);
+      }
+      return;
+    }
+    if StrBeginsWith(key, RadioXL_TrafficPrefix()) {
+      let traffic = RadioXLTraffic.Get();
+      if s.SetStationOnTraffic(StringToName(StrMid(key, StrLen(RadioXL_TrafficPrefix()))), value) && IsDefined(traffic) {
+        traffic.Refresh();
       }
       return;
     }

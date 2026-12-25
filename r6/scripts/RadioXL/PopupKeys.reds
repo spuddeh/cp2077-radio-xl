@@ -2,11 +2,11 @@
 // Mod Name: RadioXL
 // Author: Spuddeh
 // Description: The station selection UI's own key rows. Each RadioXL command in the popup (tabs,
-//              columns, play, mode, add, rename, delete, back) answers to a game action, which only
+//              columns, play, mode, add, rename, delete, repeat, back) answers to a game action, which only
 //              the game's keybind menu changes. A key bound to one of these rows is an input action of
 //              its own (r6/input/radioxl.xml) that runs the same handler, with the same press or
 //              release, as the game action it stands for, and the hints show it.
-// File Version: 1.1.0
+// File Version: 1.2.0
 // ======================================================================================
 
 module RadioXL
@@ -47,6 +47,7 @@ public class RadioXLPopupKeys extends ScriptableService {
       case n"secondaryAction": action = RadioXLAction.UiAdd; return true;
       case n"call": action = RadioXLAction.UiRename; return true;
       case n"mod_notification_confirm": action = RadioXLAction.UiDelete; return true;
+      case n"context_help": action = RadioXLAction.UiRepeat; return true;
       case n"cancel": action = RadioXLAction.UiBack; return true;
     }
     return false;
@@ -111,6 +112,7 @@ public func RadioXLKeyCommand(action: RadioXLAction, type: gameinputActionType) 
     case RadioXLAction.UiAdd: this.RadioXLDispatch(n"secondaryAction", type); break;
     case RadioXLAction.UiRename: this.RadioXLDispatch(n"call", type); break;
     case RadioXLAction.UiDelete: this.RadioXLDispatch(n"mod_notification_confirm", type); break;
+    case RadioXLAction.UiRepeat: this.RadioXLDispatch(n"context_help", type); break;
     case RadioXLAction.UiBack: this.RadioXLDispatch(n"cancel", type); break;
   }
 }

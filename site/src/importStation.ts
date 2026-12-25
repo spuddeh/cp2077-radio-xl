@@ -36,6 +36,7 @@ export interface ImportedStation {
   cname: string
   news: boolean
   addUnlistedFiles: boolean
+  shardsOnly: boolean
   gain: number
   description: string
   descriptionLanguages: Record<string, string>
@@ -59,7 +60,7 @@ export interface ImportedStation {
 
 export type Entry = Pick<ZipEntry, 'path' | 'size' | 'blob'>
 
-const KNOWN = new Set(['name', 'frequency', 'displayName', 'showFrequency', 'news', 'addUnlistedFiles', 'gain', 'icon', 'atlas', 'tracks', 'description', 'extensions'])
+const KNOWN = new Set(['name', 'frequency', 'displayName', 'showFrequency', 'news', 'addUnlistedFiles', 'shardsOnly', 'gain', 'icon', 'atlas', 'tracks', 'description', 'extensions'])
 const AUDIO = /\.(wav|mp3|ogg|flac)$/i
 const TRACK_KEYS = new Set(['file', 'url', 'title', 'ident', 'gain'])
 /** Mod manager and OS files that are not part of a mod. */
@@ -227,6 +228,7 @@ export async function importStation(entries: Entry[]): Promise<ImportedStation> 
     cname: typeof m.name === 'string' ? m.name : '',
     news: m.news === true,
     addUnlistedFiles: m.addUnlistedFiles === true,
+    shardsOnly: m.shardsOnly === true,
     description,
     descriptionLanguages,
     extensions,
